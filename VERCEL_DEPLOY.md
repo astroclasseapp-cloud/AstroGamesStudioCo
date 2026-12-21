@@ -29,11 +29,12 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 | --- | --- | --- |
 | `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session | Recommandé |
 | `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | Optionnel (défaut : `Robin2012!`) |
-| `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (ou `KV_REST_API_URL` Vercel KV) pour une persistance permanente | **Recommandé** |
-| `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (ou `KV_REST_API_TOKEN` Vercel KV) | **Recommandé** |
+| `BLOB_READ_WRITE_TOKEN` | Token du Store Vercel Blob pour sauvegarder toutes les données en permanence | **Recommandé** |
+| `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
+| `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `ROBLOX_COOKIE` | Cookie `.ROBLOSECURITY` d’un compte lecture seule pour afficher les fonds Robux privés du groupe | Optionnel |
 
-> Sans Redis/KV, l’application fonctionne tout de même avec un stockage mémoire + `/tmp` (qui peut être réinitialisé lors d’un redémarrage à froid serverless). Pour sauvegarder définitivement vos comptes, messages, tâches, notes et revenus, ajoutez l’intégration gratuite **Upstash Redis** depuis l’onglet **Storage** de Vercel.
+> Ajoutez un Store **Blob** dans l’onglet **Storage** de Vercel puis liez-le au projet : les comptes, messages, tâches, notes et revenus sont enregistrés dans `astrogames/studio-v2.json`. Sans Blob, Redis/KV reste pris en charge comme repli. Sans stockage permanent, l’application utilise `/tmp` (temporaire lors des cold starts).
 
 ## 4. API Roblox intégrées (18 endpoints via `/api/roblox`)
 

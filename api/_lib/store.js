@@ -6,6 +6,7 @@ const { hashPassword, ALL_PERMISSIONS } = require('./auth');
 const { makeId } = require('./http');
 
 const STORE_KEY = 'astrogames:studio:v2';
+const BLOB_PATH = 'astrogames/studio-v2.json';
 const TMP_PATH = path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'astrogames_studio_v2.json');
 
 let memoryStore = null;
@@ -19,8 +20,15 @@ function getKvConfig() {
   return null;
 }
 
+function getBlobConfig() {
+  const token = process.env.BLOB_READ_WRITE_TOKEN || '';
+  return token ? { token: token } : null;
+}
+
 function getStorageMode() {
-  return getKvConfig() ? 'kv' : 'tmp';
+  if (getBlobConfig()) return 'blob';
+  if (getKvConfig()) return 'kv';
+  return 'tmp';
 }
 
 function buildSeedData() {
@@ -97,7 +105,90 @@ async function kvCommand(cmdArray) {
   return data ? data.result : null;
 }
 
+async function blobCommand(action, value) {
+  const cfg = getBlobConfig();
+  if (!cfg) return null;
+
+  const blob = require('@vercel/blob');
+  if (action === 'GET') {
+    const result = await blob.list({
+      token: cfg.token,
+      prefix: BLOB_PATH,
+      limit: 1
+    });
+    const blobInfo = result.blobs.find(function (item) {
+      return item.pathname === BLOB_PATH;
+    });
+    if (!blobInfo) return null;
+
+    const metadata = await blob.head(blobInfo.url, { token: cfg.token });
+    const downloadUrl = metadata.downloadUrl || blobInfo.downloadUrl;
+    if (!downloadUrl) return null;
+
+    const res = await fetch(downloadUrl);
+    if (!res.ok) throw new Error('Erreur Blob HTTP ' + res.status);
+    return await res.text();
+  }
+
+  if (action === 'PUT') {
+    await blob.put(BLOB_PATH, JSON.stringify(value), {
+      token: cfg.token,
+      access: 'private',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'application/json'
+    });
+    return true;
+  }
+
+  return null;
+}
+
 async function loadStore() {
+  const blobCfg = getBlobConfig();
+  if (blobCfg) {
+    try {
+      const raw = await blobCommand('GET');
+      if (raw && typeof raw === 'string') {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
+          ensureOwnerExists(parsed);
+          memoryStore = parsed;
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.error('Blob load error, checking legacy storage:', err.message);
+    }
+
+    const kvCfg = getKvConfig();
+    if (kvCfg) {
+      try {
+        const raw = await kvCommand(['GET', STORE_KEY]);
+        if (raw && typeof raw === 'string') {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
+            ensureOwnerExists(parsed);
+            memoryStore = parsed;
+            await blobCommand('PUT', parsed);
+            return parsed;
+          }
+        }
+      } catch (err) {
+        console.error('KV migration load error:', err.message);
+      }
+    }
+
+    const seed = buildSeedData();
+    try {
+      await blobCommand('PUT', seed);
+    } catch (err) {
+      console.error('Blob seed error:', err.message);
+    }
+    memoryStore = seed;
+    return seed;
+  }
+
   const cfg = getKvConfig();
   if (cfg) {
     try {
@@ -182,6 +273,11 @@ function ensureOwnerExists(store) {
 
 async function saveStore(store) {
   memoryStore = store;
+  const blobCfg = getBlobConfig();
+  if (blobCfg) {
+    await blobCommand('PUT', store);
+    return true;
+  }
   const cfg = getKvConfig();
   if (cfg) {
     await kvCommand(['SET', STORE_KEY, JSON.stringify(store)]);
@@ -219,6 +315,7 @@ async function getAuthenticatedUser(req, store) {
 
 module.exports = {
   getStorageMode,
+  getBlobConfig,
   getKvConfig,
   loadStore,
   saveStore,

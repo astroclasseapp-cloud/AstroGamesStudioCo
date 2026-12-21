@@ -150,15 +150,15 @@
               '<button type="button" class="prompt-chip" data-quick-route="api">' + I('code', 12) + ' Explorer l’API Roblox</button>' +
               '<button type="button" class="prompt-chip" data-quick-route="chat">' + I('chat', 12) + ' Chat d’équipe</button>' +
             '</div>' +
-            '<span class="badge">' + (st.storageMode === 'kv' ? 'Cloud Redis actif' : 'Mode local /tmp') + '</span>' +
+            '<span class="badge">' + (st.storageMode === 'blob' ? 'Vercel Blob actif' : (st.storageMode === 'kv' ? 'Cloud Redis actif' : 'Mode local /tmp')) + '</span>' +
           '</div>' +
         '</form>' +
       '</div>' +
 
-      (st.storageMode !== 'kv' && AG.isOwner()
+      (st.storageMode !== 'blob' && st.storageMode !== 'kv' && AG.isOwner()
         ? '<div class="callout callout-amber mb-3">' +
             I('alert', 16) +
-            '<div><strong>Persistance temporaire active (/tmp) :</strong> pour conserver durablement les comptes, messages et revenus sur Vercel après redémarrage, connectez gratuitement <strong>Upstash Redis / Vercel KV</strong> dans les variables d’environnement (voir <code>VERCEL_DEPLOY.md</code>).</div>' +
+            '<div><strong>Persistance temporaire active (/tmp) :</strong> pour conserver durablement les comptes, messages et revenus sur Vercel après redémarrage, connectez un <strong>Store Vercel Blob</strong> dans l’onglet Storage (voir <code>VERCEL_DEPLOY.md</code>).</div>' +
           '</div>'
         : '') +
 

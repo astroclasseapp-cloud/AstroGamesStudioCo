@@ -480,7 +480,7 @@
         ? '<div class="card mt-4">' +
             '<div class="card-header"><div><h2 class="card-title">Hébergement Vercel & Sauvegardes</h2><div class="card-subtitle">État de la base de données et des clés de sécurité</div></div></div>' +
             '<div class="grid-3 mb-3">' +
-              '<div class="callout ' + (st.storageMode === 'kv' ? 'callout-sage' : 'callout-amber') + '"><div><strong>Stockage :</strong><br>' + (st.storageMode === 'kv' ? 'Upstash Redis / Vercel KV (Permanent)' : 'Temporaire /tmp (à connecter à Redis)') + '</div></div>' +
+              '<div class="callout ' + (st.storageMode === 'blob' || st.storageMode === 'kv' ? 'callout-sage' : 'callout-amber') + '"><div><strong>Stockage :</strong><br>' + (st.storageMode === 'blob' ? 'Vercel Blob (Permanent)' : (st.storageMode === 'kv' ? 'Upstash Redis / Vercel KV (Permanent)' : 'Temporaire /tmp (à connecter à Blob)')) + '</div></div>' +
               '<div class="callout ' + (!st.usingDefaultSecret ? 'callout-sage' : 'callout-amber') + '"><div><strong>SESSION_SECRET :</strong><br>' + (!st.usingDefaultSecret ? 'Personnalisé (Sécurisé)' : 'Valeur par défaut (à définir sur Vercel)') + '</div></div>' +
               '<div class="callout ' + (st.robloxCookieConfigured ? 'callout-sage' : '') + '"><div><strong>ROBLOX_COOKIE :</strong><br>' + (st.robloxCookieConfigured ? 'Configuré (fonds groupe live)' : 'Optionnel (non défini)') + '</div></div>' +
             '</div>' +
