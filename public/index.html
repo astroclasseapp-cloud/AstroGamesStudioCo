@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroGames Studio — Portail de gestion Roblox</title>
+  <meta name="description" content="Portail de gestion du studio de jeux vidéo Roblox AstroGamesStudioCo." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ag_theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F1E1B'/%3E%3Cpath d='M16 5l2.1 7.1L25 14l-6.9 1.9L16 23l-2.1-7.1L7 14l6.9-1.9z' fill='%23D97757'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-boot">
+    <div class="boot-loader">
+      <div class="boot-spinner"></div>
+      <span>Chargement d’AstroGames Studio…</span>
+    </div>
+  </div>
+
+  <div id="modal-root" aria-live="polite"></div>
+  <div id="drawer-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/core.js"></script>
+  <script src="/js/views-workspace.js"></script>
+  <script src="/js/views-finance.js"></script>
+  <script src="/js/views-roblox.js"></script>
+  <script src="/js/views-admin.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "astrogames-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portail de gestion du studio Roblox AstroGamesStudioCo — style Claude, API Roblox, commissions, revenus, chat, notes, tâches et administration.",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
