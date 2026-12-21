@@ -11,7 +11,10 @@ Ce projet est une application web full-stack **zéro-build** (aucun `npm install
   - Attribuer des rôles (`Admin`, `Lead Dev`, `Développeur`, `Designer`, `Builder`, `Recruteur`, `Modérateur`, `Observateur`)
   - Gérer les permissions d’accès par onglet
   - Modifier les paramètres globaux du studio et exporter/importer les sauvegardes JSON
-  - Créer de nouveaux salons dans le chat et consulter le journal d’audit
+  - Créer des salons dans le chat et consulter le journal d’audit
+  - Accéder à l’onglet privé **Logiciels** (invisible et bloqué en `403` pour tous les autres comptes)
+
+Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages démarrent **vides** : aucune donnée d’exemple n’est injectée.
 
 ## 2. Déployer en 2 minutes sur Vercel
 

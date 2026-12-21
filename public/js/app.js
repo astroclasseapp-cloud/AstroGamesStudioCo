@@ -32,6 +32,7 @@
     {
       label: 'Administration',
       items: [
+        { id: 'software', label: 'Logiciels', icon: 'box', ownerOnly: true },
         { id: 'team', label: 'Équipe & Rôles', icon: 'shield', perm: null },
         { id: 'settings', label: 'Paramètres', icon: 'settings', perm: null }
       ]
@@ -48,6 +49,7 @@
     games: 'Jeux & Stats Roblox',
     group: 'Groupe Roblox',
     api: 'Explorateur API Roblox',
+    software: 'Mes Logiciels (Fondateur)',
     team: 'Équipe & Rôles',
     settings: 'Paramètres'
   };
@@ -64,6 +66,7 @@
     AG.state.commissions = data.commissions || [];
     AG.state.tasks = data.tasks || [];
     AG.state.notes = data.notes || [];
+    AG.state.software = data.software || [];
     AG.state.channels = data.channels || [];
     AG.state.auditPreview = data.auditPreview || [];
     refreshLiveGames().then(function () {
@@ -134,11 +137,12 @@
               return '<div class="nav-section">' +
                 '<div class="nav-section-label">' + sec.label + '</div>' +
                 sec.items.map(function (item) {
+                  if (item.ownerOnly && !AG.isOwner()) return '';
                   if (item.perm && !AG.hasPerm(item.perm)) return '';
                   var isActive = st.route === item.id;
                   var badge = item.id === 'tasks' && openTasksCount > 0
                     ? '<span class="nav-badge">' + openTasksCount + '</span>'
-                    : (item.id === 'team' && !AG.isOwner() ? '<span class="nav-lock">' + I('lock', 12) + '</span>' : '');
+                    : (item.id === 'team' && !AG.isOwner() ? '<span class="nav-lock">' + I('lock', 12) + '</span>' : (item.ownerOnly ? '<span class="nav-lock" title="Fondateur uniquement">' + I('lock', 12) + '</span>' : ''));
                   return '<button class="nav-item' + (isActive ? ' active' : '') + '" data-route="' + item.id + '">' +
                     '<span class="nav-icon">' + I(item.icon, 16) + '</span>' +
                     '<span>' + item.label + '</span>' + badge +
@@ -235,6 +239,7 @@
     else if (r === 'games') AG.views.renderGames(el);
     else if (r === 'group') AG.views.renderGroup(el);
     else if (r === 'api') AG.views.renderApiExplorer(el);
+    else if (r === 'software') AG.views.renderSoftware(el);
     else if (r === 'team') AG.views.renderTeam(el);
     else if (r === 'settings') AG.views.renderSettings(el);
     else AG.views.renderDashboard(el);

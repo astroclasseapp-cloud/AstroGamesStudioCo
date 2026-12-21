@@ -211,7 +211,7 @@
                   '</div>';
                 }).join('') +
               '</div>'
-            : '<div class="empty-state" style="padding:24px;"><span>Aucune tâche en attente 🎉</span></div>') +
+            : '<div class="empty-state" style="padding:24px;"><span>Aucune tâche pour le moment.</span></div>') +
         '</div>' +
       '</div>' +
 

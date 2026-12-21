@@ -36,6 +36,7 @@ module.exports = async function handler(req, res) {
         commissions: hasPermission(user, 'commissions') || isSuperAdmin(user) ? (store.commissions || []) : [],
         tasks: store.tasks || [],
         notes: store.notes || [],
+        software: isSuperAdmin(user) ? (store.software || []) : [],
         channels: store.channels || [],
         auditPreview: isSuperAdmin(user) ? (store.auditLogs || []).slice(0, 12) : []
       });
@@ -414,6 +415,94 @@ module.exports = async function handler(req, res) {
         const idx = store.notes.findIndex(function (n) { return n.id === query.id; });
         if (idx === -1) return sendError(res, 404, 'Note introuvable.');
         store.notes.splice(idx, 1);
+        await saveStore(store);
+        return sendJson(res, 200, { ok: true, deletedId: query.id });
+      }
+    }
+
+    // LOGICIELS (STRICTEMENT RÉSERVÉ AU FONDATEUR ASTROCLASSE)
+    if (resource === 'software') {
+      if (!isSuperAdmin(user)) {
+        return sendError(res, 403, 'Accès refusé : la section Logiciels est strictement réservée au fondateur Astroclasse.');
+      }
+      if (!Array.isArray(store.software)) store.software = [];
+
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { ok: true, items: store.software });
+      }
+
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = sanitizeText(body.name, 100);
+        if (!name) return sendError(res, 400, 'Le nom du logiciel est requis.');
+        const nowIso = new Date().toISOString();
+        const sanitizeUrl = function (u) {
+          const s = sanitizeText(u, 400);
+          if (!s) return '';
+          if (/^https?:\/\//i.test(s)) return s;
+          return '';
+        };
+        const item = {
+          id: makeId('sw'),
+          name: name,
+          description: sanitizeText(body.description, 1500),
+          category: sanitizeText(body.category || 'Outil Dev', 40),
+          status: ['dev', 'beta', 'published', 'private', 'archived'].indexOf(body.status) !== -1 ? body.status : 'dev',
+          version: sanitizeText(body.version || '1.0.0', 24),
+          platform: sanitizeText(body.platform, 80),
+          access: ['private', 'studio', 'public'].indexOf(body.access) !== -1 ? body.access : 'private',
+          price: sanitizeText(body.price || 'Gratuit', 40),
+          downloadUrl: sanitizeUrl(body.downloadUrl),
+          repoUrl: sanitizeUrl(body.repoUrl),
+          docsUrl: sanitizeUrl(body.docsUrl),
+          notes: sanitizeText(body.notes, 3000),
+          createdBy: user.displayName || user.username,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        store.software.unshift(item);
+        pushAudit(store, user.username, 'SOFTWARE_ADD', 'Logiciel ajouté : ' + item.name + ' v' + item.version);
+        await saveStore(store);
+        return sendJson(res, 201, { ok: true, item: item });
+      }
+
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+        const body = await readJsonBody(req);
+        const target = store.software.find(function (s) { return s.id === body.id; });
+        if (!target) return sendError(res, 404, 'Logiciel introuvable.');
+        const sanitizeUrl = function (u) {
+          const s = sanitizeText(u, 400);
+          if (!s) return '';
+          if (/^https?:\/\//i.test(s)) return s;
+          return '';
+        };
+        if (body.name !== undefined) target.name = sanitizeText(body.name, 100) || target.name;
+        if (body.description !== undefined) target.description = sanitizeText(body.description, 1500);
+        if (body.category !== undefined) target.category = sanitizeText(body.category, 40);
+        if (body.status !== undefined && ['dev', 'beta', 'published', 'private', 'archived'].indexOf(body.status) !== -1) {
+          target.status = body.status;
+        }
+        if (body.version !== undefined) target.version = sanitizeText(body.version, 24);
+        if (body.platform !== undefined) target.platform = sanitizeText(body.platform, 80);
+        if (body.access !== undefined && ['private', 'studio', 'public'].indexOf(body.access) !== -1) {
+          target.access = body.access;
+        }
+        if (body.price !== undefined) target.price = sanitizeText(body.price, 40);
+        if (body.downloadUrl !== undefined) target.downloadUrl = sanitizeUrl(body.downloadUrl);
+        if (body.repoUrl !== undefined) target.repoUrl = sanitizeUrl(body.repoUrl);
+        if (body.docsUrl !== undefined) target.docsUrl = sanitizeUrl(body.docsUrl);
+        if (body.notes !== undefined) target.notes = sanitizeText(body.notes, 3000);
+        target.updatedAt = new Date().toISOString();
+        pushAudit(store, user.username, 'SOFTWARE_UPDATE', 'Logiciel modifié : ' + target.name + ' v' + target.version);
+        await saveStore(store);
+        return sendJson(res, 200, { ok: true, item: target });
+      }
+
+      if (req.method === 'DELETE') {
+        const idx = store.software.findIndex(function (s) { return s.id === query.id; });
+        if (idx === -1) return sendError(res, 404, 'Logiciel introuvable.');
+        const removed = store.software.splice(idx, 1)[0];
+        pushAudit(store, user.username, 'SOFTWARE_DELETE', 'Logiciel supprimé : ' + removed.name);
         await saveStore(store);
         return sendJson(res, 200, { ok: true, deletedId: query.id });
       }

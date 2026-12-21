@@ -89,6 +89,7 @@ module.exports = async function handler(req, res) {
           commissions: (store.commissions || []).length,
           tasks: (store.tasks || []).length,
           notes: (store.notes || []).length,
+          software: (store.software || []).length,
           messages: (store.messages || []).length
         }
       });
@@ -123,6 +124,7 @@ module.exports = async function handler(req, res) {
       if (Array.isArray(data.commissions)) store.commissions = data.commissions;
       if (Array.isArray(data.tasks)) store.tasks = data.tasks;
       if (Array.isArray(data.notes)) store.notes = data.notes;
+      if (Array.isArray(data.software)) store.software = data.software;
       if (Array.isArray(data.channels)) store.channels = data.channels;
       if (Array.isArray(data.messages)) store.messages = data.messages;
       pushAudit(store, actor.username, 'BACKUP_IMPORT', 'Restauration depuis sauvegarde JSON.');

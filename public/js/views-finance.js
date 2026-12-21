@@ -31,7 +31,7 @@
   AG.views.openCommissionModal = function (existing) {
     var c = existing && existing.id ? existing : {
       title: '', category: 'recruitment', developerName: '', recruiterName: (AG.state.user && AG.state.user.displayName) || 'Astroclasse',
-      gameTitle: '', grossRobux: 25000, commissionPercent: 12, commissionRobux: 3000, status: 'pending', dueDate: '', paidDate: '', notes: ''
+      gameTitle: '', grossRobux: 0, commissionPercent: 10, commissionRobux: 0, status: 'pending', dueDate: '', paidDate: '', notes: ''
     };
     var isEdit = Boolean(c.id);
     var people = AG.getPeopleSuggestions();
@@ -267,8 +267,8 @@
   // ==================== REVENUS STUDIO ====================
   AG.views.openRevenueModal = function (existing) {
     var r = existing && existing.id ? existing : {
-      gameTitle: (AG.state.games[0] && AG.state.games[0].title) || 'Astro RP',
-      gameId: '', source: 'gamepasses', grossRobux: 10000, marketplaceFee: true,
+      gameTitle: (AG.state.games[0] && AG.state.games[0].title) || '',
+      gameId: '', source: 'gamepasses', grossRobux: 0, marketplaceFee: true,
       date: new Date().toISOString().slice(0, 10), notes: ''
     };
     var isEdit = Boolean(r.id);
@@ -280,7 +280,7 @@
       bodyHtml:
         '<form id="rev-form">' +
           '<div class="form-row">' +
-            '<div class="field"><label class="field-label">Jeu Roblox</label><input class="input" id="rv-game" list="rv-games" value="' + AG.esc(r.gameTitle) + '" required />' +
+            '<div class="field"><label class="field-label">Jeu Roblox</label><input class="input" id="rv-game" list="rv-games" value="' + AG.esc(r.gameTitle) + '" placeholder="Nom de votre jeu" required />' +
               '<datalist id="rv-games">' + gameTitles.map(function (t) { return '<option value="' + AG.esc(t) + '">'; }).join('') + '</datalist>' +
             '</div>' +
             '<div class="field"><label class="field-label">Source</label><select class="select" id="rv-src">' +

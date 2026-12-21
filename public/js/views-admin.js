@@ -16,6 +16,232 @@
     api_explorer: 'Explorateur API'
   };
 
+  // ==================== LOGICIELS (FONDATEUR UNIQUEMENT) ====================
+  var SW_STATUS = {
+    dev: { label: 'En développement', cls: 'badge badge-blue' },
+    beta: { label: 'Alpha / Beta', cls: 'badge badge-amber' },
+    published: { label: 'Publié', cls: 'badge badge-sage' },
+    private: { label: 'Privé', cls: 'badge badge-accent' },
+    archived: { label: 'Archivé', cls: 'badge' }
+  };
+
+  var SW_ACCESS = {
+    private: 'Privé (Fondateur)',
+    studio: 'Studio interne',
+    public: 'Public'
+  };
+
+  var SW_CATS = [
+    'Plugin Roblox',
+    'Outil Dev',
+    'Application Desktop',
+    'Utilitaire Web',
+    'Bot Discord',
+    'Script / Module',
+    'Autre'
+  ];
+
+  AG.views.openSoftwareModal = function (existing) {
+    if (!AG.isOwner()) {
+      return AG.toast('Accès réservé au fondateur Astroclasse.', 'error');
+    }
+    var sw = existing && existing.id ? existing : {
+      name: '', description: '', category: 'Outil Dev', status: 'dev',
+      version: '1.0.0', platform: '', access: 'private', price: 'Gratuit',
+      downloadUrl: '', repoUrl: '', docsUrl: '', notes: ''
+    };
+    var isEdit = Boolean(sw.id);
+
+    AG.openModal({
+      title: isEdit ? ('Modifier : ' + sw.name) : 'Ajouter un logiciel',
+      large: true,
+      bodyHtml:
+        '<form id="sw-form">' +
+          '<div class="form-row">' +
+            '<div class="field"><label class="field-label">Nom du logiciel *</label><input class="input" id="sw-name" value="' + AG.esc(sw.name) + '" placeholder="Ex : AstroSync Plugin" required /></div>' +
+            '<div class="field"><label class="field-label">Version</label><input class="input mono" id="sw-version" value="' + AG.esc(sw.version) + '" placeholder="1.0.0" /></div>' +
+          '</div>' +
+          '<div class="field"><label class="field-label">Description</label><textarea class="textarea" id="sw-desc" placeholder="À quoi sert ce logiciel, ses fonctionnalités principales…">' + AG.esc(sw.description) + '</textarea></div>' +
+          '<div class="form-row-3">' +
+            '<div class="field"><label class="field-label">Catégorie</label><select class="select" id="sw-cat">' +
+              SW_CATS.map(function (c) { return '<option value="' + c + '"' + (sw.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div class="field"><label class="field-label">Statut</label><select class="select" id="sw-status">' +
+              Object.keys(SW_STATUS).map(function (k) { return '<option value="' + k + '"' + (sw.status === k ? ' selected' : '') + '>' + SW_STATUS[k].label + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div class="field"><label class="field-label">Visibilité / Accès</label><select class="select" id="sw-access">' +
+              Object.keys(SW_ACCESS).map(function (k) { return '<option value="' + k + '"' + (sw.access === k ? ' selected' : '') + '>' + SW_ACCESS[k] + '</option>'; }).join('') +
+            '</select></div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<div class="field"><label class="field-label">Technologies / Plateforme</label><input class="input" id="sw-platform" value="' + AG.esc(sw.platform) + '" placeholder="Ex : Luau, Windows, Python, Web…" /></div>' +
+            '<div class="field"><label class="field-label">Prix / Licence</label><input class="input" id="sw-price" value="' + AG.esc(sw.price) + '" placeholder="Gratuit, 15 €, 1 500 R$…" /></div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<div class="field"><label class="field-label">Lien de téléchargement / site (https://…)</label><input class="input mono" id="sw-dl" type="url" value="' + AG.esc(sw.downloadUrl) + '" placeholder="https://…" /></div>' +
+            '<div class="field"><label class="field-label">Lien dépôt / code source (https://…)</label><input class="input mono" id="sw-repo" type="url" value="' + AG.esc(sw.repoUrl) + '" placeholder="https://github.com/…" /></div>' +
+          '</div>' +
+          '<div class="field"><label class="field-label">Lien documentation (optionnel)</label><input class="input mono" id="sw-docs" type="url" value="' + AG.esc(sw.docsUrl) + '" placeholder="https://…" /></div>' +
+          '<div class="field"><label class="field-label">Notes privées / Changelog</label><textarea class="textarea" id="sw-notes" placeholder="Notes techniques, idées de mise à jour, clés de licence… (visible uniquement par Astroclasse)">' + AG.esc(sw.notes) + '</textarea></div>' +
+        '</form>',
+      footerHtml:
+        (isEdit ? '<button class="btn btn-danger" id="sw-del" style="margin-right:auto;">' + I('trash', 14) + ' Supprimer</button>' : '') +
+        '<button class="btn btn-secondary" data-close-modal>Annuler</button>' +
+        '<button class="btn btn-primary" id="sw-save">' + (isEdit ? 'Enregistrer' : 'Ajouter le logiciel') + '</button>',
+      onMount: function (modal, close) {
+        modal.querySelector('#sw-save').addEventListener('click', async function () {
+          var payload = {
+            id: sw.id,
+            name: modal.querySelector('#sw-name').value.trim(),
+            version: modal.querySelector('#sw-version').value.trim() || '1.0.0',
+            description: modal.querySelector('#sw-desc').value.trim(),
+            category: modal.querySelector('#sw-cat').value,
+            status: modal.querySelector('#sw-status').value,
+            access: modal.querySelector('#sw-access').value,
+            platform: modal.querySelector('#sw-platform').value.trim(),
+            price: modal.querySelector('#sw-price').value.trim() || 'Gratuit',
+            downloadUrl: modal.querySelector('#sw-dl').value.trim(),
+            repoUrl: modal.querySelector('#sw-repo').value.trim(),
+            docsUrl: modal.querySelector('#sw-docs').value.trim(),
+            notes: modal.querySelector('#sw-notes').value.trim()
+          };
+          if (!payload.name) return AG.toast('Le nom du logiciel est requis.', 'error');
+          try {
+            if (isEdit) {
+              var r = await AG.api('/api/studio?resource=software', { method: 'PATCH', body: payload });
+              var idx = AG.state.software.findIndex(function (x) { return x.id === sw.id; });
+              if (idx !== -1) AG.state.software[idx] = r.item;
+              AG.toast('Logiciel mis à jour.', 'success');
+            } else {
+              var cr = await AG.api('/api/studio?resource=software', { method: 'POST', body: payload });
+              AG.state.software.unshift(cr.item);
+              AG.toast('Logiciel ajouté à votre coffre privé.', 'success');
+            }
+            close();
+            AG.app.renderCurrentView();
+          } catch (err) { AG.toast(err.message, 'error'); }
+        });
+
+        var del = modal.querySelector('#sw-del');
+        if (del) {
+          del.addEventListener('click', async function () {
+            try {
+              await AG.api('/api/studio?resource=software&id=' + encodeURIComponent(sw.id), { method: 'DELETE' });
+              AG.state.software = AG.state.software.filter(function (x) { return x.id !== sw.id; });
+              close();
+              AG.toast('Logiciel supprimé.', 'success');
+              AG.app.renderCurrentView();
+            } catch (err) { AG.toast(err.message, 'error'); }
+          });
+        }
+      }
+    });
+  };
+
+  AG.views.renderSoftware = function (el) {
+    if (!AG.isOwner()) {
+      el.innerHTML =
+        '<div class="card" style="max-width:560px;margin:40px auto;text-align:center;padding:40px 28px;">' +
+          '<div class="empty-icon" style="margin:0 auto 14px;color:var(--crimson);">' + I('lock', 22) + '</div>' +
+          '<h1 class="serif" style="font-size:26px;margin-bottom:8px;">Accès refusé</h1>' +
+          '<p style="color:var(--text-secondary);font-size:14px;">La section <strong>Logiciels</strong> est strictement réservée au fondateur <strong>Astroclasse</strong>.</p>' +
+        '</div>';
+      return;
+    }
+
+    var st = AG.state;
+    var items = st.software || [];
+    var publishedCount = items.filter(function (s) { return s.status === 'published'; }).length;
+    var devCount = items.filter(function (s) { return s.status === 'dev' || s.status === 'beta'; }).length;
+    var privateCount = items.filter(function (s) { return s.access === 'private'; }).length;
+
+    var filtered = items.filter(function (s) {
+      if (st.softwareCategoryFilter !== 'all' && s.category !== st.softwareCategoryFilter) return false;
+      if (st.softwareStatusFilter !== 'all' && s.status !== st.softwareStatusFilter) return false;
+      if (st.softwareSearch) {
+        var q = st.softwareSearch.toLowerCase();
+        if ((s.name + ' ' + s.description + ' ' + s.platform + ' ' + s.category + ' ' + s.notes).toLowerCase().indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    el.innerHTML =
+      '<div class="page-header">' +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<h1 class="page-heading">Mes Logiciels</h1>' +
+            '<span class="badge badge-accent">' + I('lock', 11) + ' Fondateur uniquement</span>' +
+          '</div>' +
+          '<p class="page-sub">Votre espace privé pour recenser tous les logiciels, plugins Roblox, bots et outils que vous créez.</p>' +
+        '</div>' +
+        '<div class="page-actions">' +
+          '<button class="btn btn-primary" id="new-sw-btn">' + I('plus', 15) + ' Ajouter un logiciel</button>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="grid-4 mb-4">' +
+        '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total logiciels</span><span class="kpi-icon accent">' + I('box', 16) + '</span></div><div class="kpi-value">' + items.length + '</div><div class="kpi-sub">Catalogue personnel</div></div>' +
+        '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Publiés</span><span class="kpi-icon sage">' + I('check', 16) + '</span></div><div class="kpi-value">' + publishedCount + '</div><div class="kpi-sub">Disponibles</div></div>' +
+        '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">En dev / beta</span><span class="kpi-icon blue">' + I('code', 16) + '</span></div><div class="kpi-value">' + devCount + '</div><div class="kpi-sub">Projets actifs</div></div>' +
+        '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Privés</span><span class="kpi-icon amber">' + I('lock', 16) + '</span></div><div class="kpi-value">' + privateCount + '</div><div class="kpi-sub">Usage fondateur</div></div>' +
+      '</div>' +
+
+      '<div class="filter-bar">' +
+        '<select class="select" id="sw-cat-filter" style="width:auto;min-width:170px;">' +
+          '<option value="all">Toutes les catégories</option>' +
+          SW_CATS.map(function (c) { return '<option value="' + c + '"' + (st.softwareCategoryFilter === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+        '</select>' +
+        '<select class="select" id="sw-status-filter" style="width:auto;min-width:160px;">' +
+          '<option value="all">Tous les statuts</option>' +
+          Object.keys(SW_STATUS).map(function (k) { return '<option value="' + k + '"' + (st.softwareStatusFilter === k ? ' selected' : '') + '>' + SW_STATUS[k].label + '</option>'; }).join('') +
+        '</select>' +
+        '<input class="input" id="sw-search-inp" style="max-width:260px;" placeholder="Rechercher un logiciel…" value="' + AG.esc(st.softwareSearch) + '" />' +
+      '</div>' +
+
+      (filtered.length
+        ? '<div class="grid-3">' + filtered.map(function (s) {
+            var sm = SW_STATUS[s.status] || SW_STATUS.dev;
+            return '<article class="card" style="display:flex;flex-direction:column;gap:12px;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">' +
+                '<div style="min-width:0;">' +
+                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                    '<strong style="font-family:var(--font-serif);font-size:20px;font-weight:500;">' + AG.esc(s.name) + '</strong>' +
+                    '<span class="badge mono" style="font-size:10.5px;">v' + AG.esc(s.version || '1.0.0') + '</span>' +
+                  '</div>' +
+                  '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">' + AG.esc(s.category) + (s.platform ? ' • ' + AG.esc(s.platform) : '') + '</div>' +
+                '</div>' +
+                '<span class="' + sm.cls + '">' + sm.label + '</span>' +
+              '</div>' +
+              (s.description ? '<p style="font-size:13px;color:var(--text-secondary);line-height:1.5;white-space:pre-line;">' + AG.esc(s.description) + '</p>' : '') +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                '<span class="badge">' + AG.esc(SW_ACCESS[s.access] || s.access) + '</span>' +
+                '<span class="badge">' + AG.esc(s.price || 'Gratuit') + '</span>' +
+              '</div>' +
+              (s.notes ? '<div style="font-size:12px;color:var(--text-muted);background:var(--bg-elevated);padding:9px 11px;border-radius:8px;border:1px solid var(--border);white-space:pre-line;">' + AG.esc(s.notes.slice(0, 180)) + (s.notes.length > 180 ? '…' : '') + '</div>' : '') +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:8px;border-top:1px solid var(--border);align-items:center;">' +
+                (s.downloadUrl ? '<a class="btn btn-secondary btn-sm" href="' + AG.esc(s.downloadUrl) + '" target="_blank" rel="noopener noreferrer">' + I('download', 13) + ' Ouvrir</a>' : '') +
+                (s.repoUrl ? '<a class="btn btn-secondary btn-sm" href="' + AG.esc(s.repoUrl) + '" target="_blank" rel="noopener noreferrer">' + I('code', 13) + ' Source</a>' : '') +
+                (s.docsUrl ? '<a class="btn btn-secondary btn-sm" href="' + AG.esc(s.docsUrl) + '" target="_blank" rel="noopener noreferrer">' + I('external', 13) + ' Docs</a>' : '') +
+                '<button class="btn btn-ghost btn-sm" style="margin-left:auto;" data-edit-sw="' + AG.esc(s.id) + '">' + I('edit', 13) + ' Modifier</button>' +
+              '</div>' +
+            '</article>';
+          }).join('') + '</div>'
+        : '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('box', 22) + '</div><strong>Aucun logiciel enregistré</strong><span>Ajoutez vos plugins Roblox, bots, outils ou applications créés — cette page est invisible pour les autres membres.</span><button class="btn btn-primary btn-sm" id="empty-add-sw">' + I('plus', 13) + ' Ajouter mon premier logiciel</button></div></div>');
+
+    document.getElementById('new-sw-btn').addEventListener('click', function () { AG.views.openSoftwareModal(); });
+    var emptyBtn = document.getElementById('empty-add-sw');
+    if (emptyBtn) emptyBtn.addEventListener('click', function () { AG.views.openSoftwareModal(); });
+    document.getElementById('sw-cat-filter').addEventListener('change', function (e) { st.softwareCategoryFilter = e.target.value; AG.views.renderSoftware(el); });
+    document.getElementById('sw-status-filter').addEventListener('change', function (e) { st.softwareStatusFilter = e.target.value; AG.views.renderSoftware(el); });
+    document.getElementById('sw-search-inp').addEventListener('input', function (e) { st.softwareSearch = e.target.value; AG.views.renderSoftware(el); });
+    el.querySelectorAll('[data-edit-sw]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var found = st.software.find(function (x) { return x.id === b.getAttribute('data-edit-sw'); });
+        if (found) AG.views.openSoftwareModal(found);
+      });
+    });
+  };
+
   // ==================== ÉQUIPE & RÔLES (ADMIN ASTROCLASSE) ====================
   AG.views.openUserModal = function (existing) {
     var u = existing && existing.id ? existing : {

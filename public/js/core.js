@@ -30,6 +30,7 @@
     commissions: [],
     tasks: [],
     notes: [],
+    software: [],
     channels: [],
     messages: [],
     activeChannel: 'general',
@@ -48,6 +49,9 @@
     commissionSearch: '',
     revenueSearch: '',
     revenueSourceFilter: 'all',
+    softwareSearch: '',
+    softwareCategoryFilter: 'all',
+    softwareStatusFilter: 'all',
 
     groupData: null,
     groupMembers: [],
