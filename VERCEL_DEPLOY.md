@@ -30,11 +30,14 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 | `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session | Recommandé |
 | `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | Optionnel (défaut : `Robin2012!`) |
 | `BLOB_READ_WRITE_TOKEN` | Token du Store Vercel Blob pour sauvegarder toutes les données en permanence | **Recommandé** |
+| `BLOB_ACCESS` | `private` (défaut) ou `public` : doit correspondre au type du Store Blob créé dans Vercel | Optionnel |
 | `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `ROBLOX_COOKIE` | Cookie `.ROBLOSECURITY` d’un compte lecture seule pour afficher les fonds Robux privés du groupe | Optionnel |
 
 > Ajoutez un Store **Blob** dans l’onglet **Storage** de Vercel puis liez-le au projet : les comptes, messages, tâches, notes et revenus sont enregistrés dans `astrogames/studio-v2.json`. Sans Blob, Redis/KV reste pris en charge comme repli. Sans stockage permanent, l’application utilise `/tmp` (temporaire lors des cold starts).
+>
+> **Store Blob privé recommandé** : ce fichier contient les comptes (hash des mots de passe), les messages et les revenus. Créez le Store en mode **Private**. Si vous avez créé un Store **Public**, ajoutez `BLOB_ACCESS=public` (les données seront alors lisibles par quiconque connaît l’URL du fichier).
 
 ## 4. API Roblox intégrées (18 endpoints via `/api/roblox`)
 

@@ -3,10 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Portail de gestion du studio Roblox AstroGamesStudioCo — style Claude, API Roblox, commissions, revenus, chat, notes, tâches et administration.",
-  "engines": {
-    "node": ">=18.0.0"
-  },
   "dependencies": {
-    "@vercel/blob": "^1.1.1"
+    "@vercel/blob": "^2.9.0"
   }
 }

@@ -22,7 +22,12 @@ function getKvConfig() {
 
 function getBlobConfig() {
   const token = process.env.BLOB_READ_WRITE_TOKEN || '';
-  return token ? { token: token } : null;
+  if (!token) return null;
+  // 'private' par défaut : le fichier contient les comptes, hash de mots de passe,
+  // messages et revenus, il ne doit pas être lisible par simple URL.
+  // Mettre BLOB_ACCESS=public uniquement si le Store Blob a été créé en mode Public.
+  const access = String(process.env.BLOB_ACCESS || 'private').toLowerCase() === 'public' ? 'public' : 'private';
+  return { token: token, access: access };
 }
 
 function getStorageMode() {
@@ -110,35 +115,32 @@ async function blobCommand(action, value) {
   if (!cfg) return null;
 
   const blob = require('@vercel/blob');
-  if (action === 'GET') {
-    const result = await blob.list({
-      token: cfg.token,
-      prefix: BLOB_PATH,
-      limit: 1
-    });
-    const blobInfo = result.blobs.find(function (item) {
-      return item.pathname === BLOB_PATH;
-    });
-    if (!blobInfo) return null;
+  try {
+    if (action === 'GET') {
+      // get() gère les Stores publics et privés (le token est envoyé automatiquement).
+      // useCache:false → toujours la dernière version écrite, même après un PUT récent.
+      const result = await blob.get(BLOB_PATH, {
+        token: cfg.token,
+        access: cfg.access,
+        useCache: false
+      });
+      if (!result || result.statusCode !== 200 || !result.stream) return null;
+      return await new Response(result.stream).text();
+    }
 
-    const metadata = await blob.head(blobInfo.url, { token: cfg.token });
-    const downloadUrl = metadata.downloadUrl || blobInfo.downloadUrl;
-    if (!downloadUrl) return null;
-
-    const res = await fetch(downloadUrl);
-    if (!res.ok) throw new Error('Erreur Blob HTTP ' + res.status);
-    return await res.text();
-  }
-
-  if (action === 'PUT') {
-    await blob.put(BLOB_PATH, JSON.stringify(value), {
-      token: cfg.token,
-      access: 'private',
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: 'application/json'
-    });
-    return true;
+    if (action === 'PUT') {
+      await blob.put(BLOB_PATH, JSON.stringify(value), {
+        token: cfg.token,
+        access: cfg.access,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: 60,
+        contentType: 'application/json'
+      });
+      return true;
+    }
+  } catch (err) {
+    throw new Error('Stockage Blob (accès ' + cfg.access + ') : ' + (err && err.message ? err.message : err));
   }
 
   return null;
@@ -158,7 +160,10 @@ async function loadStore() {
         }
       }
     } catch (err) {
-      console.error('Blob load error, checking legacy storage:', err.message);
+      // Lecture impossible : on s'arrête ici. Repartir d'un fichier vierge ferait écraser
+      // les comptes/messages existants à la prochaine sauvegarde.
+      console.error('Blob load error:', err.message);
+      throw err;
     }
 
     const kvCfg = getKvConfig();
