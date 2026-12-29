@@ -5,7 +5,7 @@ Ce projet est une application web full-stack **sans étape de build** (Vercel in
 ## 1. Connexion par défaut (Super-Admin)
 
 - **Identifiant** : `Astroclasse`
-- **Mot de passe initial** : celui de la variable `ADMIN_INITIAL_PASSWORD` *(hashé avec `scrypt` + sel aléatoire — jamais stocké en clair)*. Si elle n'est pas définie, un mot de passe aléatoire est affiché une fois dans **Vercel → Logs** (recherchez « ADMIN_INITIAL_PASSWORD »). Changez-le dès la première connexion.
+- **Mot de passe** : `Robin2012!` *(hashé avec `scrypt` + sel aléatoire dans le stockage)*. Le compte est resynchronisé automatiquement avec ce mot de passe, même s'il existait déjà avec un ancien. Pour en utiliser un autre, définissez la variable `ADMIN_PASSWORD` dans Vercel (6 caractères minimum) ou changez-le depuis l'onglet Paramètres une fois connecté.
 - Seul le compte `Astroclasse` peut :
   - Ajouter / modifier / supprimer des comptes utilisateurs et leurs mots de passe
   - Attribuer des rôles (`Admin`, `Lead Dev`, `Développeur`, `Designer`, `Builder`, `Recruteur`, `Modérateur`, `Observateur`)
@@ -27,8 +27,8 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 
 | Variable | Utilité | Obligatoire ? |
 | --- | --- | --- |
-| `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session | Recommandé |
-| `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | **Recommandé** (8 caractères min.) |
+| `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session. Facultatif : sans elle, un secret stable est dérivé du projet, la connexion marche quand même | Optionnel |
+| `ADMIN_PASSWORD` | Remplace le mot de passe par défaut (`Robin2012!`) d’`Astroclasse` | Optionnel (6 caractères min.) |
 | `BLOB_READ_WRITE_TOKEN` ou `BLOB_STORE_ID` | Connexion au Store Vercel Blob. Lier le Store au projet crée l'une ou l'autre (`BLOB_STORE_ID` = authentification OIDC, sans token) | **Recommandé** |
 | `BLOB_ACCESS` | `private` (défaut) ou `public`. Le site détecte et corrige tout seul une erreur de type, mais définissez-la pour supprimer l'avertissement dans les logs | Optionnel |
 | `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
