@@ -11,20 +11,22 @@ const BLOB_PATH = 'astrogames/studio-v2.json';
 const TMP_PATH = path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'astrogames_studio_v2.json');
 
 let memoryStore = null;
-let generatedPassword = null;
 let blobAccessOverride = null;
 
-// Mot de passe initial du compte fondateur : jamais écrit en clair dans le code.
-// Définissez ADMIN_INITIAL_PASSWORD dans Vercel. À défaut, un mot de passe aléatoire
-// est généré et affiché UNE fois dans les logs Vercel (Runtime Logs).
+// Mot de passe du compte fondateur « Astroclasse ».
+// Par défaut : Robin2012!  — modifiable avec la variable ADMIN_PASSWORD dans Vercel.
+// À chaque déploiement, si ce mot de passe a changé, le compte Astroclasse est resynchronisé automatiquement
+// (même si le compte existait déjà dans le stockage avec un ancien mot de passe).
+const DEFAULT_ADMIN_PASSWORD = 'Robin2012!';
+
 function getInitialPassword() {
-  const fromEnv = process.env.ADMIN_INITIAL_PASSWORD;
-  if (fromEnv && fromEnv.length >= 8) return fromEnv;
-  if (!generatedPassword) {
-    generatedPassword = crypto.randomBytes(12).toString('base64url');
-    console.warn('[AstroGames] ADMIN_INITIAL_PASSWORD non défini : mot de passe initial généré pour Astroclasse = ' + generatedPassword);
-  }
-  return generatedPassword;
+  const fromEnv = String(process.env.ADMIN_PASSWORD || '').trim();
+  if (fromEnv.length >= 6) return fromEnv;
+  return DEFAULT_ADMIN_PASSWORD;
+}
+
+function passwordFingerprint(pw) {
+  return crypto.createHash('sha256').update('astrogames-admin-pw:' + String(pw)).digest('hex').slice(0, 16);
 }
 
 function getKvConfig() {
@@ -69,6 +71,7 @@ function buildSeedData() {
     username: 'Astroclasse',
     displayName: 'Astroclasse',
     passwordHash: hashPassword(initialPassword),
+    pwSyncFp: passwordFingerprint(initialPassword),
     role: 'owner',
     title: 'Fondateur & Directeur Studio',
     robloxUsername: 'Astroclasse',
@@ -209,7 +212,7 @@ async function loadStore() {
       if (raw && typeof raw === 'string') {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-          ensureOwnerExists(parsed);
+          await syncOwner(parsed, true);
           memoryStore = parsed;
           return parsed;
         }
@@ -228,7 +231,7 @@ async function loadStore() {
         if (raw && typeof raw === 'string') {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-            ensureOwnerExists(parsed);
+            await syncOwner(parsed, true);
             memoryStore = parsed;
             await blobCommand('PUT', parsed);
             return parsed;
@@ -256,7 +259,7 @@ async function loadStore() {
       if (raw && typeof raw === 'string') {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-          ensureOwnerExists(parsed);
+          await syncOwner(parsed, true);
           memoryStore = parsed;
           return parsed;
         }
@@ -275,7 +278,7 @@ async function loadStore() {
   }
 
   if (memoryStore && Array.isArray(memoryStore.users) && memoryStore.users.length > 0) {
-    ensureOwnerExists(memoryStore);
+    await syncOwner(memoryStore, true);
     return memoryStore;
   }
 
@@ -284,7 +287,7 @@ async function loadStore() {
       const raw = fs.readFileSync(TMP_PATH, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-        ensureOwnerExists(parsed);
+        await syncOwner(parsed, true);
         memoryStore = parsed;
         return parsed;
       }
@@ -299,17 +302,21 @@ async function loadStore() {
   return seed;
 }
 
+// Retourne true si le store a été modifié (il faut alors le sauvegarder).
 function ensureOwnerExists(store) {
+  let changed = false;
   const found = store.users.find(function (u) {
     return u.isPrimaryOwner === true || String(u.username || '').toLowerCase() === 'astroclasse';
   });
+  const initialPassword = getInitialPassword();
+  const fp = passwordFingerprint(initialPassword);
   if (!found) {
-    const initialPassword = getInitialPassword();
     store.users.unshift({
       id: 'usr_astroclasse',
       username: 'Astroclasse',
       displayName: 'Astroclasse',
       passwordHash: hashPassword(initialPassword),
+      pwSyncFp: fp,
       role: 'owner',
       title: 'Fondateur & Directeur Studio',
       robloxUsername: 'Astroclasse',
@@ -323,12 +330,31 @@ function ensureOwnerExists(store) {
       createdAt: new Date().toISOString(),
       lastLoginAt: null
     });
+    changed = true;
   } else {
     found.isPrimaryOwner = true;
     found.role = 'owner';
     found.active = true;
     found.permissions = ALL_PERMISSIONS.slice();
+    // Resynchronise le mot de passe du fondateur quand la valeur configurée change
+    // (ou n'a jamais été appliquée à un compte déjà existant). Ensuite, le fondateur
+    // reste libre de le changer depuis l'interface : la synchro ne rejoue pas.
+    if (found.pwSyncFp !== fp) {
+      found.passwordHash = hashPassword(initialPassword);
+      found.pwSyncFp = fp;
+      changed = true;
+    }
   }
+  return changed;
+}
+
+// Applique la synchro du compte fondateur et la sauvegarde si besoin (sans jamais faire échouer la requête).
+async function syncOwner(store, persist) {
+  const changed = ensureOwnerExists(store);
+  if (changed && persist) {
+    try { await saveStore(store); } catch (err) { console.error('Owner sync save error:', err.message); }
+  }
+  return store;
 }
 
 async function saveStore(store) {
@@ -382,5 +408,7 @@ module.exports = {
   saveStore,
   pushAudit,
   getAuthenticatedUser,
-  buildSeedData
+  buildSeedData,
+  syncOwner,
+  DEFAULT_ADMIN_PASSWORD
 };

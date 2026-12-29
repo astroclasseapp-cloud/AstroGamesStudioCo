@@ -42,20 +42,21 @@ const DEFAULT_ROLE_PERMISSIONS = {
   viewer: ['dashboard', 'notes', 'games', 'group']
 };
 
-let ephemeralSecret = null;
-
+// Le secret de signature DOIT être identique sur toutes les instances serverless, sinon
+// la connexion réussit sur une instance et le cookie est refusé par la suivante.
+// Ordre : SESSION_SECRET (même courte) → valeur privée Vercel → identifiants stables du projet → constante.
 function getSessionSecret() {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
-    return process.env.SESSION_SECRET;
+  const fromEnv = String(process.env.SESSION_SECRET || '').trim();
+  if (fromEnv.length >= 16) return fromEnv;
+  if (fromEnv) {
+    return crypto.createHash('sha256').update('astrogames-session-env:' + fromEnv).digest('hex');
   }
-  // Pas de SESSION_SECRET : on dérive un secret d'une valeur privée de Vercel (jamais publique).
   const priv = process.env.BLOB_READ_WRITE_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
   if (priv) {
     return crypto.createHash('sha256').update('astrogames-session:' + priv).digest('hex');
   }
-  // Sinon : secret aléatoire propre à l'instance (les sessions expirent aux redémarrages).
-  if (!ephemeralSecret) ephemeralSecret = crypto.randomBytes(32).toString('hex');
-  return ephemeralSecret;
+  const stable = process.env.BLOB_STORE_ID || process.env.VERCEL_PROJECT_ID || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'astrogames-studio';
+  return crypto.createHash('sha256').update('astrogames-session-stable:' + stable).digest('hex');
 }
 
 function isUsingDefaultSecret() {
