@@ -42,12 +42,20 @@ const DEFAULT_ROLE_PERMISSIONS = {
   viewer: ['dashboard', 'notes', 'games', 'group']
 };
 
+let ephemeralSecret = null;
+
 function getSessionSecret() {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
     return process.env.SESSION_SECRET;
   }
-  const seed = 'astrogames-studio-fallback-secret-v1:' + (process.env.VERCEL_PROJECT_ID || 'local');
-  return crypto.createHash('sha256').update(seed).digest('hex');
+  // Pas de SESSION_SECRET : on dérive un secret d'une valeur privée de Vercel (jamais publique).
+  const priv = process.env.BLOB_READ_WRITE_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  if (priv) {
+    return crypto.createHash('sha256').update('astrogames-session:' + priv).digest('hex');
+  }
+  // Sinon : secret aléatoire propre à l'instance (les sessions expirent aux redémarrages).
+  if (!ephemeralSecret) ephemeralSecret = crypto.randomBytes(32).toString('hex');
+  return ephemeralSecret;
 }
 
 function isUsingDefaultSecret() {

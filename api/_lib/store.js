@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { hashPassword, ALL_PERMISSIONS } = require('./auth');
 const { makeId } = require('./http');
@@ -10,6 +11,21 @@ const BLOB_PATH = 'astrogames/studio-v2.json';
 const TMP_PATH = path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'astrogames_studio_v2.json');
 
 let memoryStore = null;
+let generatedPassword = null;
+let blobAccessOverride = null;
+
+// Mot de passe initial du compte fondateur : jamais écrit en clair dans le code.
+// Définissez ADMIN_INITIAL_PASSWORD dans Vercel. À défaut, un mot de passe aléatoire
+// est généré et affiché UNE fois dans les logs Vercel (Runtime Logs).
+function getInitialPassword() {
+  const fromEnv = process.env.ADMIN_INITIAL_PASSWORD;
+  if (fromEnv && fromEnv.length >= 8) return fromEnv;
+  if (!generatedPassword) {
+    generatedPassword = crypto.randomBytes(12).toString('base64url');
+    console.warn('[AstroGames] ADMIN_INITIAL_PASSWORD non défini : mot de passe initial généré pour Astroclasse = ' + generatedPassword);
+  }
+  return generatedPassword;
+}
 
 function getKvConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
@@ -26,8 +42,8 @@ function getBlobConfig() {
   // 'private' par défaut : le fichier contient les comptes, hash de mots de passe,
   // messages et revenus, il ne doit pas être lisible par simple URL.
   // Mettre BLOB_ACCESS=public uniquement si le Store Blob a été créé en mode Public.
-  const access = String(process.env.BLOB_ACCESS || 'private').toLowerCase() === 'public' ? 'public' : 'private';
-  return { token: token, access: access };
+  const wanted = String(process.env.BLOB_ACCESS || 'private').toLowerCase() === 'public' ? 'public' : 'private';
+  return { token: token, access: blobAccessOverride || wanted };
 }
 
 function getStorageMode() {
@@ -37,7 +53,7 @@ function getStorageMode() {
 }
 
 function buildSeedData() {
-  const initialPassword = process.env.ADMIN_INITIAL_PASSWORD || 'Robin2012!';
+  const initialPassword = getInitialPassword();
 
   const owner = {
     id: 'usr_astroclasse',
@@ -110,40 +126,71 @@ async function kvCommand(cmdArray) {
   return data ? data.result : null;
 }
 
+async function blobAttempt(blob, cfg, access, action, value) {
+  if (action === 'GET') {
+    // get() gère les Stores publics et privés (le token est envoyé automatiquement).
+    // useCache:false → toujours la dernière version écrite, même après un PUT récent.
+    let result;
+    try {
+      result = await blob.get(BLOB_PATH, { token: cfg.token, access: access, useCache: false });
+    } catch (err) {
+      if (err && (err.name === 'BlobNotFoundError' || /not.?found/i.test(String(err.message)))) return null;
+      throw err;
+    }
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    return await new Response(result.stream).text();
+  }
+  if (action === 'PUT') {
+    await blob.put(BLOB_PATH, JSON.stringify(value), {
+      token: cfg.token,
+      access: access,
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      cacheControlMaxAge: 60,
+      contentType: 'application/json'
+    });
+    return true;
+  }
+  return null;
+}
+
+function looksLikeAccessMismatch(err) {
+  const msg = String(err && err.message ? err.message : err);
+  return /access|private|public/i.test(msg);
+}
+
 async function blobCommand(action, value) {
   const cfg = getBlobConfig();
   if (!cfg) return null;
 
   const blob = require('@vercel/blob');
   try {
-    if (action === 'GET') {
-      // get() gère les Stores publics et privés (le token est envoyé automatiquement).
-      // useCache:false → toujours la dernière version écrite, même après un PUT récent.
-      const result = await blob.get(BLOB_PATH, {
-        token: cfg.token,
-        access: cfg.access,
-        useCache: false
-      });
-      if (!result || result.statusCode !== 200 || !result.stream) return null;
-      return await new Response(result.stream).text();
-    }
-
-    if (action === 'PUT') {
-      await blob.put(BLOB_PATH, JSON.stringify(value), {
-        token: cfg.token,
-        access: cfg.access,
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        cacheControlMaxAge: 60,
-        contentType: 'application/json'
-      });
-      return true;
-    }
+    return await blobAttempt(blob, cfg, cfg.access, action, value);
   } catch (err) {
+    // Le type du Store (public/privé) ne correspond pas à BLOB_ACCESS : on essaie l'autre mode
+    // et on le mémorise, pour que la connexion fonctionne sans réglage manuel.
+    if (looksLikeAccessMismatch(err)) {
+      const other = cfg.access === 'private' ? 'public' : 'private';
+      try {
+        const out = await blobAttempt(blob, cfg, other, action, value);
+        blobAccessOverride = other;
+        console.warn('[AstroGames] Le Store Blob est en mode ' + other + ' : ajoutez BLOB_ACCESS=' + other + ' dans Vercel.');
+        return out;
+      } catch (_) { /* on remonte l'erreur d'origine ci-dessous */ }
+    }
     throw new Error('Stockage Blob (accès ' + cfg.access + ') : ' + (err && err.message ? err.message : err));
   }
+}
 
-  return null;
+async function checkBlob() {
+  const cfg = getBlobConfig();
+  if (!cfg) return { configured: false };
+  try {
+    await blobCommand('GET');
+    return { configured: true, ok: true, access: getBlobConfig().access };
+  } catch (err) {
+    return { configured: true, ok: false, access: cfg.access, error: String(err.message || err).slice(0, 300) };
+  }
 }
 
 async function loadStore() {
@@ -249,7 +296,7 @@ function ensureOwnerExists(store) {
     return u.isPrimaryOwner === true || String(u.username || '').toLowerCase() === 'astroclasse';
   });
   if (!found) {
-    const initialPassword = process.env.ADMIN_INITIAL_PASSWORD || 'Robin2012!';
+    const initialPassword = getInitialPassword();
     store.users.unshift({
       id: 'usr_astroclasse',
       username: 'Astroclasse',
@@ -320,6 +367,7 @@ async function getAuthenticatedUser(req, store) {
 
 module.exports = {
   getStorageMode,
+  checkBlob,
   getBlobConfig,
   getKvConfig,
   loadStore,

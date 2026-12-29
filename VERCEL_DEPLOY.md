@@ -1,11 +1,11 @@
 # Déploiement d’AstroGames Studio sur Vercel
 
-Ce projet est une application web full-stack **zéro-build** (aucun `npm install` requis, 6 fonctions serverless dans `api/` — bien en dessous de la limite de 12 du plan gratuit Vercel Hobby).
+Ce projet est une application web full-stack **sans étape de build** (Vercel installe seul la dépendance `@vercel/blob` au déploiement, 6 fonctions serverless dans `api/` — bien en dessous de la limite de 12 du plan gratuit Vercel Hobby).
 
 ## 1. Connexion par défaut (Super-Admin)
 
 - **Identifiant** : `Astroclasse`
-- **Mot de passe initial** : `Robin2012!` *(hashé automatiquement avec `scrypt` + sel aléatoire — jamais stocké en clair)*
+- **Mot de passe initial** : celui de la variable `ADMIN_INITIAL_PASSWORD` *(hashé avec `scrypt` + sel aléatoire — jamais stocké en clair)*. Si elle n'est pas définie, un mot de passe aléatoire est affiché une fois dans **Vercel → Logs** (recherchez « ADMIN_INITIAL_PASSWORD »). Changez-le dès la première connexion.
 - Seul le compte `Astroclasse` peut :
   - Ajouter / modifier / supprimer des comptes utilisateurs et leurs mots de passe
   - Attribuer des rôles (`Admin`, `Lead Dev`, `Développeur`, `Designer`, `Builder`, `Recruteur`, `Modérateur`, `Observateur`)
@@ -28,9 +28,9 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 | Variable | Utilité | Obligatoire ? |
 | --- | --- | --- |
 | `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session | Recommandé |
-| `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | Optionnel (défaut : `Robin2012!`) |
+| `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | **Recommandé** (8 caractères min.) |
 | `BLOB_READ_WRITE_TOKEN` | Token du Store Vercel Blob pour sauvegarder toutes les données en permanence | **Recommandé** |
-| `BLOB_ACCESS` | `private` (défaut) ou `public` : doit correspondre au type du Store Blob créé dans Vercel | Optionnel |
+| `BLOB_ACCESS` | `private` (défaut) ou `public`. Le site détecte et corrige tout seul une erreur de type, mais définissez-la pour supprimer l'avertissement dans les logs | Optionnel |
 | `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `ROBLOX_COOKIE` | Cookie `.ROBLOSECURITY` d’un compte lecture seule pour afficher les fonds Robux privés du groupe | Optionnel |
@@ -47,3 +47,12 @@ Toutes les requêtes passent par le proxy serverless sécurisé (protégé par s
 - **Jeux & Univers** : résolution `Place ID → Universe ID`, fiche jeu complète (CCU, visites, favoris, votes likes/dislikes, icône, miniatures), gamepasses, badges d’univers, serveurs publics actifs (joueurs/ping/FPS), rafraîchissement en lot.
 - **Groupes & Économie** : fiche groupe complète, hiérarchie des rôles, membres paginés filtrables par rôle avec avatars, jeux du groupe importables en 1 clic, détails d’assets/catalogue, fonds Robux du groupe (si `ROBLOX_COOKIE` défini).
 - **Santé API** : ping parallèle de latence sur 8 hôtes officiels Roblox.
+
+
+## 5. Dépannage Blob
+
+Ouvrez `/api/health` sur votre site :
+
+- `storageMode: "tmp"` → le token n'est pas vu : liez le Store au projet (Storage → Connect Project), vérifiez `BLOB_READ_WRITE_TOKEN` pour Production/Preview/Development, puis **redéployez**.
+- `blob.ok: false` → le champ `blob.error` donne la cause exacte (token invalide, Store supprimé, etc.).
+- `blob.ok: true` → Blob fonctionne.
