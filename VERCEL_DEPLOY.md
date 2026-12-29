@@ -29,7 +29,7 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 | --- | --- | --- |
 | `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session | Recommandé |
 | `ADMIN_INITIAL_PASSWORD` | Mot de passe initial d’`Astroclasse` lors de la toute première initialisation | **Recommandé** (8 caractères min.) |
-| `BLOB_READ_WRITE_TOKEN` | Token du Store Vercel Blob pour sauvegarder toutes les données en permanence | **Recommandé** |
+| `BLOB_READ_WRITE_TOKEN` ou `BLOB_STORE_ID` | Connexion au Store Vercel Blob. Lier le Store au projet crée l'une ou l'autre (`BLOB_STORE_ID` = authentification OIDC, sans token) | **Recommandé** |
 | `BLOB_ACCESS` | `private` (défaut) ou `public`. Le site détecte et corrige tout seul une erreur de type, mais définissez-la pour supprimer l'avertissement dans les logs | Optionnel |
 | `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
@@ -53,6 +53,6 @@ Toutes les requêtes passent par le proxy serverless sécurisé (protégé par s
 
 Ouvrez `/api/health` sur votre site :
 
-- `storageMode: "tmp"` → le token n'est pas vu : liez le Store au projet (Storage → Connect Project), vérifiez `BLOB_READ_WRITE_TOKEN` pour Production/Preview/Development, puis **redéployez**.
+- `storageMode: "tmp"` → ni `BLOB_READ_WRITE_TOKEN` ni `BLOB_STORE_ID` n'est vu (les deux modes d'authentification sont acceptés) : liez le Store au projet (Storage → Connect Project), vérifiez `BLOB_READ_WRITE_TOKEN` pour Production/Preview/Development, puis **redéployez**.
 - `blob.ok: false` → le champ `blob.error` donne la cause exacte (token invalide, Store supprimé, etc.).
 - `blob.ok: true` → Blob fonctionne.

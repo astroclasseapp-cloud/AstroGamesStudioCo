@@ -37,13 +37,22 @@ function getKvConfig() {
 }
 
 function getBlobConfig() {
+  // Deux modes d'authentification Vercel Blob :
+  //  1) BLOB_READ_WRITE_TOKEN (token statique) ;
+  //  2) OIDC : BLOB_STORE_ID (+ VERCEL_OIDC_TOKEN fourni automatiquement par Vercel). Aucun token à passer.
   const token = process.env.BLOB_READ_WRITE_TOKEN || '';
-  if (!token) return null;
+  const storeId = process.env.BLOB_STORE_ID || '';
+  if (!token && !storeId) return null;
   // 'private' par défaut : le fichier contient les comptes, hash de mots de passe,
   // messages et revenus, il ne doit pas être lisible par simple URL.
   // Mettre BLOB_ACCESS=public uniquement si le Store Blob a été créé en mode Public.
   const wanted = String(process.env.BLOB_ACCESS || 'private').toLowerCase() === 'public' ? 'public' : 'private';
-  return { token: token, access: blobAccessOverride || wanted };
+  return { token: token, storeId: storeId, access: blobAccessOverride || wanted };
+}
+
+// Options d'authentification : on ne passe le token que s'il existe, sinon le SDK utilise l'OIDC.
+function blobAuthOptions(cfg) {
+  return cfg.token ? { token: cfg.token } : {};
 }
 
 function getStorageMode() {
@@ -132,7 +141,7 @@ async function blobAttempt(blob, cfg, access, action, value) {
     // useCache:false → toujours la dernière version écrite, même après un PUT récent.
     let result;
     try {
-      result = await blob.get(BLOB_PATH, { token: cfg.token, access: access, useCache: false });
+      result = await blob.get(BLOB_PATH, Object.assign({ access: access, useCache: false }, blobAuthOptions(cfg)));
     } catch (err) {
       if (err && (err.name === 'BlobNotFoundError' || /not.?found/i.test(String(err.message)))) return null;
       throw err;
@@ -141,14 +150,13 @@ async function blobAttempt(blob, cfg, access, action, value) {
     return await new Response(result.stream).text();
   }
   if (action === 'PUT') {
-    await blob.put(BLOB_PATH, JSON.stringify(value), {
-      token: cfg.token,
+    await blob.put(BLOB_PATH, JSON.stringify(value), Object.assign({
       access: access,
       addRandomSuffix: false,
       allowOverwrite: true,
       cacheControlMaxAge: 60,
       contentType: 'application/json'
-    });
+    }, blobAuthOptions(cfg)));
     return true;
   }
   return null;
