@@ -5,7 +5,7 @@ Ce projet est une application web full-stack **sans étape de build** (Vercel in
 ## 1. Connexion par défaut (Super-Admin)
 
 - **Identifiant** : `Astroclasse`
-- **Mot de passe** : `Robin2012!` *(hashé avec `scrypt` + sel aléatoire dans le stockage)*. Le compte est resynchronisé automatiquement avec ce mot de passe, même s'il existait déjà avec un ancien. Pour en utiliser un autre, définissez la variable `ADMIN_PASSWORD` dans Vercel (6 caractères minimum) ou changez-le depuis l'onglet Paramètres une fois connecté.
+- **Mot de passe** : `Robin2012!` — fixe, il ne peut pas être remplacé *(hashé avec `scrypt` + sel aléatoire dans le stockage)*. Le compte est resynchronisé automatiquement avec ce mot de passe, même s'il existait déjà avec un ancien. Aucune variable d'environnement n'est nécessaire.
 - Seul le compte `Astroclasse` peut :
   - Ajouter / modifier / supprimer des comptes utilisateurs et leurs mots de passe
   - Attribuer des rôles (`Admin`, `Lead Dev`, `Développeur`, `Designer`, `Builder`, `Recruteur`, `Modérateur`, `Observateur`)
@@ -28,11 +28,11 @@ Les listes de tâches, notes, jeux, revenus, commissions, logiciels et messages 
 | Variable | Utilité | Obligatoire ? |
 | --- | --- | --- |
 | `SESSION_SECRET` | Chaîne aléatoire (32+ caractères) pour signer les cookies de session. Facultatif : sans elle, un secret stable est dérivé du projet, la connexion marche quand même | Optionnel |
-| `ADMIN_PASSWORD` | Remplace le mot de passe par défaut (`Robin2012!`) d’`Astroclasse` | Optionnel (6 caractères min.) |
 | `BLOB_READ_WRITE_TOKEN` ou `BLOB_STORE_ID` | Connexion au Store Vercel Blob. Lier le Store au projet crée l'une ou l'autre (`BLOB_STORE_ID` = authentification OIDC, sans token) | **Recommandé** |
 | `BLOB_ACCESS` | `private` (défaut) ou `public`. Le site détecte et corrige tout seul une erreur de type, mais définissez-la pour supprimer l'avertissement dans les logs | Optionnel |
 | `UPSTASH_REDIS_REST_URL` | URL REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
 | `UPSTASH_REDIS_REST_TOKEN` | Token REST d’Upstash Redis (fallback permanent après Blob) | Optionnel |
+| `IP_BLOCKLIST_DISABLED` | Mettez `1` pour ignorer la liste de blocage d’IP à la connexion (déblocage d’urgence si vous vous êtes enfermé dehors) | Optionnel |
 | `ROBLOX_COOKIE` | Cookie `.ROBLOSECURITY` d’un compte lecture seule pour afficher les fonds Robux privés du groupe | Optionnel |
 
 > Ajoutez un Store **Blob** dans l’onglet **Storage** de Vercel puis liez-le au projet : les comptes, messages, tâches, notes et revenus sont enregistrés dans `astrogames/studio-v2.json`. Sans Blob, Redis/KV reste pris en charge comme repli. Sans stockage permanent, l’application utilise `/tmp` (temporaire lors des cold starts).
@@ -49,7 +49,27 @@ Toutes les requêtes passent par le proxy serverless sécurisé (protégé par s
 - **Santé API** : ping parallèle de latence sur 8 hôtes officiels Roblox.
 
 
-## 5. Dépannage Blob
+## 5. Console d’administration (réservée au fondateur et aux administrateurs)
+
+Une fois connecté avec un compte **Fondateur** ou **Administrateur**, la barre latérale affiche six sections supplémentaires (repliables) :
+
+- **Console admin** : tableau de bord (score de sécurité, alertes, matrice des risques, échéances, activité), agenda et recherche globale.
+- **Notes & registres** : notes administratives, journal de bord, décisions, tâches admin (kanban), réunions, politiques, checklists (avec modèles).
+- **Juridique & finances** : contrats et documents légaux (alerte avant échéance), budget et dépenses, contacts clés.
+- **Équipe & accès** : suivi des membres, registre des accès (double authentification, revues périodiques).
+- **Cybersécurité** : centre de sécurité (score + plan d’action), surveillance des connexions (force brute), comptes et sessions (désactivation, déconnexion générale), pare-feu IP, incidents, risques, journal d’audit (filtres, export, empreinte SHA-256), configuration, et une **boîte à outils** (générateur et testeur de mots de passe, vérification de fuite, hash/HMAC, encodeurs, décodeur JWT, générateurs de secrets, TOTP, analyseur d’en-têtes, scanner de secrets, inspecteur de lien).
+- **Système** : sauvegarde complète en JSON (fondateur), exports CSV/JSON par registre, explorateur de l’API.
+
+Toutes ces pages s’appuient sur **une seule fonction serverless** : `api/v2.js` (le plan Hobby de Vercel est limité à 12 fonctions). Elle expose plus de 140 routes, appelables par `/api/v2?route=<chemin>` ou `/api/v2/<chemin>` ; la liste complète est dans `GET /api/v2?route=system/endpoints` et dans l’onglet **Système → API v2**. Seule `system/ping` est publique : tout le reste exige une session fondateur/administrateur (HTTP 401 sinon, 403 pour les autres rôles).
+
+Notes de fonctionnement :
+
+- Les actions sensibles (blocage d’IP, désactivation de compte, déconnexion générale, sauvegarde) sont **réservées au fondateur** et inscrites au journal d’audit avec l’adresse IP et le navigateur.
+- La liste de blocage d’IP s’applique à la **page de connexion** (filtre applicatif, pas un pare-feu réseau).
+- Le mot de passe du compte `Astroclasse` est fixe (`Robin2012!`) et n’est pas modifiable depuis le site. Il est écrit dans le code du dépôt : toute personne qui peut lire le dépôt le connaît. Le centre de sécurité l’indique comme point à améliorer.
+- Seul outil qui contacte un service externe : la vérification de fuite de mot de passe (api.pwnedpasswords.com, méthode k-anonymat : seuls 5 caractères d’une empreinte SHA-1 sont envoyés).
+
+## 6. Dépannage Blob
 
 Ouvrez `/api/health` sur votre site :
 

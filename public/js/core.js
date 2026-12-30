@@ -175,6 +175,11 @@
     return Boolean(state.user && (state.user.isSuperAdmin || state.user.isPrimaryOwner));
   }
 
+  // Console d'administration : fondateur ou rôle « admin » (mêmes règles que api/v2.js).
+  function isAdmin() {
+    return Boolean(state.user && (isOwner() || state.user.role === 'admin'));
+  }
+
   function hasPerm(perm) {
     if (!state.user) return false;
     if (isOwner()) return true;
@@ -219,6 +224,44 @@
       throw err;
     }
     return data;
+  }
+
+  // Appel de l'API v2 (console admin). route = « security/overview », params = { q: 'x' }.
+  function v2(route, opts) {
+    var o = opts || {};
+    var qs = '';
+    if (o.params) {
+      Object.keys(o.params).forEach(function (k) {
+        var v = o.params[k];
+        if (v !== '' && v !== null && v !== undefined) qs += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(v);
+      });
+    }
+    return api('/api/v2?route=' + route + qs, { method: o.method || 'GET', body: o.body });
+  }
+
+  // Télécharge le résultat d'une route v2 (CSV, JSON, Markdown) avec le nom de fichier fourni par le serveur.
+  async function v2Download(route, params) {
+    var qs = '';
+    Object.keys(params || {}).forEach(function (k) {
+      if (params[k] !== '' && params[k] !== null && params[k] !== undefined) qs += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+    });
+    var res = await fetch('/api/v2?route=' + route + qs, { credentials: 'same-origin' });
+    if (!res.ok) {
+      var msg = 'Erreur HTTP ' + res.status;
+      try { var j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+      throw new Error(msg);
+    }
+    var blob = await res.blob();
+    var cd = res.headers.get('Content-Disposition') || '';
+    var m = /filename="([^"]+)"/.exec(cd);
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = m ? m[1] : 'export.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast('Fichier téléchargé : ' + a.download, 'success');
   }
 
   function toast(message, type) {
@@ -477,11 +520,14 @@
     fmtTime: fmtTime,
     avatarHtml: avatarHtml,
     isOwner: isOwner,
+    isAdmin: isAdmin,
     hasPerm: hasPerm,
     getTheme: getTheme,
     setTheme: setTheme,
     toggleTheme: toggleTheme,
     api: api,
+    v2: v2,
+    v2Download: v2Download,
     toast: toast,
     openModal: openModal,
     closeModal: closeModal,

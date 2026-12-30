@@ -229,6 +229,9 @@ module.exports = async function handler(req, res) {
       }
 
       if (body.newPassword && String(body.newPassword).length > 0) {
+        if (targetIsOwner) {
+          return sendError(res, 403, 'Le mot de passe du compte Astroclasse est fixe et ne peut pas être modifié.');
+        }
         if (String(body.newPassword).length < 6) {
           return sendError(res, 400, 'Le nouveau mot de passe doit contenir au moins 6 caractères.');
         }

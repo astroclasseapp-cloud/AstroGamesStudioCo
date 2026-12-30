@@ -76,6 +76,13 @@ async function readJsonBody(req, maxBytes) {
     if (!req.body.trim()) return {};
     return JSON.parse(req.body);
   }
+  if (Buffer.isBuffer(req.body)) {
+    const rawBuf = req.body.toString('utf8');
+    if (!rawBuf.trim()) return {};
+    try { return JSON.parse(rawBuf); } catch (_) { throw new Error('JSON invalide.'); }
+  }
+  // Flux déjà consommé (requête sans corps, ex. DELETE) : inutile d'attendre un « end » qui ne viendra plus.
+  if (req.readableEnded || (req.complete && req.readable === false)) return {};
   return new Promise(function (resolve, reject) {
     const chunks = [];
     let size = 0;
@@ -115,6 +122,18 @@ function getQuery(req) {
   }
 }
 
+// IP du client telle que vue par Vercel (premier élément de x-forwarded-for).
+function getClientIp(req) {
+  const h = (req && req.headers) || {};
+  const fwd = String(h['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = fwd || String(h['x-real-ip'] || '').trim() || (req && req.socket && req.socket.remoteAddress) || '';
+  return String(ip).replace(/^::ffff:/, '').slice(0, 64);
+}
+
+function getUserAgent(req) {
+  return String((req && req.headers && req.headers['user-agent']) || '').slice(0, 200);
+}
+
 function makeId(prefix) {
   const rand = Math.random().toString(36).slice(2, 8);
   return (prefix ? prefix + '_' : '') + Date.now().toString(36) + '_' + rand;
@@ -138,6 +157,8 @@ module.exports = {
   isSecureRequest,
   readJsonBody,
   getQuery,
+  getClientIp,
+  getUserAgent,
   makeId,
   sanitizeText,
   sanitizeNumber
