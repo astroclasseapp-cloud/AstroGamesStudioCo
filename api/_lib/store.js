@@ -13,15 +13,12 @@ const TMP_PATH = path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'as
 let memoryStore = null;
 let blobAccessOverride = null;
 
-// Mot de passe du compte fondateur « Astroclasse ».
-// Par défaut : Robin2012!  — modifiable avec la variable ADMIN_PASSWORD dans Vercel.
-// À chaque déploiement, si ce mot de passe a changé, le compte Astroclasse est resynchronisé automatiquement
-// (même si le compte existait déjà dans le stockage avec un ancien mot de passe).
+// Mot de passe FIXE du compte fondateur « Astroclasse » : Robin2012!
+// Il ne dépend d'aucune variable d'environnement et ne peut pas être remplacé : le compte est
+// resynchronisé automatiquement, même s'il existait déjà dans le stockage avec un ancien mot de passe.
 const DEFAULT_ADMIN_PASSWORD = 'Robin2012!';
 
 function getInitialPassword() {
-  const fromEnv = String(process.env.ADMIN_PASSWORD || '').trim();
-  if (fromEnv.length >= 6) return fromEnv;
   return DEFAULT_ADMIN_PASSWORD;
 }
 
@@ -336,9 +333,7 @@ function ensureOwnerExists(store) {
     found.role = 'owner';
     found.active = true;
     found.permissions = ALL_PERMISSIONS.slice();
-    // Resynchronise le mot de passe du fondateur quand la valeur configurée change
-    // (ou n'a jamais été appliquée à un compte déjà existant). Ensuite, le fondateur
-    // reste libre de le changer depuis l'interface : la synchro ne rejoue pas.
+    // Applique le mot de passe fixe du fondateur à un compte déjà existant (une seule fois par valeur).
     if (found.pwSyncFp !== fp) {
       found.passwordHash = hashPassword(initialPassword);
       found.pwSyncFp = fp;
@@ -375,18 +370,30 @@ async function saveStore(store) {
   return true;
 }
 
-function pushAudit(store, actor, action, details) {
+// meta (facultatif) : { ip, ua } — conservé pour la surveillance des connexions.
+function pushAudit(store, actor, action, details, meta) {
   if (!Array.isArray(store.auditLogs)) store.auditLogs = [];
-  store.auditLogs.unshift({
+  const entry = {
     id: makeId('aud'),
     actor: actor || 'Système',
     action: action || 'INFO',
     details: String(details || '').slice(0, 500),
     createdAt: new Date().toISOString()
-  });
-  if (store.auditLogs.length > 200) {
-    store.auditLogs = store.auditLogs.slice(0, 200);
+  };
+  if (meta && meta.ip) entry.ip = String(meta.ip).slice(0, 64);
+  if (meta && meta.ua) entry.ua = String(meta.ua).slice(0, 200);
+  store.auditLogs.unshift(entry);
+  if (store.auditLogs.length > 800) {
+    store.auditLogs = store.auditLogs.slice(0, 800);
   }
+}
+
+// Paramètres de sécurité persistés : révocation globale des sessions, adresses IP bloquées.
+function getSecurity(store) {
+  if (!store.security || typeof store.security !== 'object') store.security = {};
+  if (!Array.isArray(store.security.blockedIps)) store.security.blockedIps = [];
+  if (typeof store.security.sessionEpoch !== 'number') store.security.sessionEpoch = 0;
+  return store.security;
 }
 
 async function getAuthenticatedUser(req, store) {
@@ -394,6 +401,8 @@ async function getAuthenticatedUser(req, store) {
   const payload = getSessionPayload(req);
   if (!payload) return null;
   const db = store || await loadStore();
+  const epoch = db.security && Number(db.security.sessionEpoch);
+  if (epoch && Number(payload.iat || 0) < epoch) return null; // session révoquée
   const user = db.users.find(function (u) { return u.id === payload.uid; });
   if (!user || user.active === false) return null;
   return user;
@@ -407,6 +416,7 @@ module.exports = {
   loadStore,
   saveStore,
   pushAudit,
+  getSecurity,
   getAuthenticatedUser,
   buildSeedData,
   syncOwner,

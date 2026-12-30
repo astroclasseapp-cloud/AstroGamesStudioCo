@@ -267,7 +267,9 @@
             '<div class="field"><label class="field-label">Nom affiché</label><input class="input" id="um-display" value="' + AG.esc(u.displayName) + '" placeholder="ex: Lucas" /></div>' +
           '</div>' +
           '<div class="form-row">' +
-            '<div class="field"><label class="field-label">' + (isEdit ? 'Nouveau mot de passe (laisser vide pour garder)' : 'Mot de passe * (6 car. min.)') + '</label><input class="input" id="um-password" type="password" ' + (isEdit ? '' : 'required') + ' placeholder="••••••••" /></div>' +
+            (isPrimary
+              ? '<div class="field"><label class="field-label">Mot de passe</label><input class="input" id="um-password" type="password" disabled placeholder="Fixe — non modifiable" /></div>'
+              : '<div class="field"><label class="field-label">' + (isEdit ? 'Nouveau mot de passe (laisser vide pour garder)' : 'Mot de passe * (6 car. min.)') + '</label><input class="input" id="um-password" type="password" ' + (isEdit ? '' : 'required') + ' placeholder="••••••••" /></div>') +
             '<div class="field"><label class="field-label">Pseudo Roblox (pour avatar auto)</label><input class="input" id="um-roblox" value="' + AG.esc(u.robloxUsername) + '" placeholder="Pseudo exact Roblox" /></div>' +
           '</div>' +
           '<div class="form-row-3">' +
@@ -447,12 +449,14 @@
             '</div>' +
           '</div>' +
           '<hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />' +
-          '<form id="pwd-change-form">' +
-            '<h3 class="serif" style="font-size:18px;margin-bottom:10px;">Changer mon mot de passe</h3>' +
-            '<div class="field"><label class="field-label">Mot de passe actuel</label><input class="input" id="pw-cur" type="password" required /></div>' +
-            '<div class="field"><label class="field-label">Nouveau mot de passe (6 car. min.)</label><input class="input" id="pw-new" type="password" required /></div>' +
-            '<button class="btn btn-secondary" type="submit">' + I('lock', 14) + ' Mettre à jour mon mot de passe</button>' +
-          '</form>' +
+          (isOwner
+            ? '<div class="callout callout-sage">' + I('lock', 16) + '<div><strong>Mot de passe fixe :</strong> le mot de passe du compte Astroclasse est fixé et ne peut pas être modifié.</div></div>'
+            : '<form id="pwd-change-form">' +
+                '<h3 class="serif" style="font-size:18px;margin-bottom:10px;">Changer mon mot de passe</h3>' +
+                '<div class="field"><label class="field-label">Mot de passe actuel</label><input class="input" id="pw-cur" type="password" required /></div>' +
+                '<div class="field"><label class="field-label">Nouveau mot de passe (6 car. min.)</label><input class="input" id="pw-new" type="password" required /></div>' +
+                '<button class="btn btn-secondary" type="submit">' + I('lock', 14) + ' Mettre à jour mon mot de passe</button>' +
+              '</form>') +
         '</div>' +
 
         '<div class="card">' +
@@ -494,21 +498,24 @@
     document.getElementById('set-theme-light').addEventListener('click', function () { AG.setTheme('light'); AG.views.renderSettings(el); });
     document.getElementById('set-theme-dark').addEventListener('click', function () { AG.setTheme('dark'); AG.views.renderSettings(el); });
 
-    document.getElementById('pwd-change-form').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      try {
-        await AG.api('/api/auth?action=change-password', {
-          method: 'POST',
-          body: {
-            currentPassword: document.getElementById('pw-cur').value,
-            newPassword: document.getElementById('pw-new').value
-          }
-        });
-        document.getElementById('pw-cur').value = '';
-        document.getElementById('pw-new').value = '';
-        AG.toast('Mot de passe mis à jour avec succès !', 'success');
-      } catch (err) { AG.toast(err.message, 'error'); }
-    });
+    var pwdForm = document.getElementById('pwd-change-form');
+    if (pwdForm) {
+      pwdForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        try {
+          await AG.api('/api/auth?action=change-password', {
+            method: 'POST',
+            body: {
+              currentPassword: document.getElementById('pw-cur').value,
+              newPassword: document.getElementById('pw-new').value
+            }
+          });
+          document.getElementById('pw-cur').value = '';
+          document.getElementById('pw-new').value = '';
+          AG.toast('Mot de passe mis à jour avec succès !', 'success');
+        } catch (err) { AG.toast(err.message, 'error'); }
+      });
+    }
 
     var sf = document.getElementById('studio-settings-form');
     if (sf && isOwner) {

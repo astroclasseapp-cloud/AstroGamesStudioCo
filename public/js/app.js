@@ -36,8 +36,91 @@
         { id: 'team', label: 'Équipe & Rôles', icon: 'shield', perm: null },
         { id: 'settings', label: 'Paramètres', icon: 'settings', perm: null }
       ]
+    },
+    {
+      label: 'Console admin',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'adm-dashboard', label: 'Tableau de bord', icon: 'activity' },
+        { id: 'adm-agenda', label: 'Agenda & échéances', icon: 'calendar' },
+        { id: 'adm-search', label: 'Recherche globale', icon: 'search' }
+      ]
+    },
+    {
+      label: 'Notes & registres',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'adm-notes', label: 'Notes administratives', icon: 'note' },
+        { id: 'adm-journal', label: 'Journal de bord', icon: 'calendar' },
+        { id: 'adm-decisions', label: 'Décisions', icon: 'check' },
+        { id: 'adm-tasks', label: 'Tâches admin', icon: 'tasks' },
+        { id: 'adm-meetings', label: 'Réunions', icon: 'users' },
+        { id: 'adm-policies', label: 'Politiques & procédures', icon: 'shield' },
+        { id: 'adm-checklists', label: 'Checklists', icon: 'list' }
+      ]
+    },
+    {
+      label: 'Juridique & finances',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'adm-contracts', label: 'Contrats & documents', icon: 'note' },
+        { id: 'adm-budget', label: 'Budget & dépenses', icon: 'wallet' },
+        { id: 'adm-contacts', label: 'Contacts clés', icon: 'userPlus' }
+      ]
+    },
+    {
+      label: 'Équipe & accès',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'adm-members', label: 'Suivi des membres', icon: 'users' },
+        { id: 'adm-access', label: 'Registre des accès', icon: 'lock' }
+      ]
+    },
+    {
+      label: 'Cybersécurité',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'sec-center', label: 'Centre de sécurité', icon: 'shield' },
+        { id: 'sec-logins', label: 'Connexions', icon: 'eye' },
+        { id: 'sec-accounts', label: 'Comptes & sessions', icon: 'users' },
+        { id: 'sec-firewall', label: 'Pare-feu IP', icon: 'lock' },
+        { id: 'adm-incidents', label: 'Incidents', icon: 'alert' },
+        { id: 'adm-risks', label: 'Registre des risques', icon: 'activity' },
+        { id: 'sec-audit', label: 'Journal d’audit', icon: 'hash' },
+        { id: 'sec-config', label: 'Configuration', icon: 'settings' },
+        { id: 'sec-tools', label: 'Boîte à outils', icon: 'code' }
+      ]
+    },
+    {
+      label: 'Système',
+      adminOnly: true,
+      collapsible: true,
+      items: [
+        { id: 'adm-backup', label: 'Sauvegarde & exports', icon: 'download' },
+        { id: 'adm-api', label: 'API v2', icon: 'code' }
+      ]
     }
   ];
+
+  // Sections repliables de la barre latérale (état mémorisé dans ce navigateur).
+  function loadCollapsed() {
+    try { return JSON.parse(localStorage.getItem('ag_nav_collapsed') || '{}') || {}; } catch (_) { return {}; }
+  }
+  function saveCollapsed(map) {
+    try { localStorage.setItem('ag_nav_collapsed', JSON.stringify(map)); } catch (_) {}
+  }
+  var navCollapsed = loadCollapsed();
+  // Par défaut, seules « Console admin » et les sections non repliables sont ouvertes.
+  function isSectionCollapsed(sec) {
+    if (!sec.collapsible) return false;
+    var v = navCollapsed[sec.label];
+    return v === undefined ? sec.label !== 'Console admin' : Boolean(v);
+  }
 
   var PAGE_TITLES = {
     dashboard: 'Vue d’ensemble',
@@ -51,8 +134,40 @@
     api: 'Explorateur API Roblox',
     software: 'Mes Logiciels (Fondateur)',
     team: 'Équipe & Rôles',
-    settings: 'Paramètres'
+    settings: 'Paramètres',
+    'adm-dashboard': 'Console d’administration',
+    'adm-agenda': 'Agenda & échéances',
+    'adm-search': 'Recherche globale',
+    'adm-notes': 'Notes administratives',
+    'adm-journal': 'Journal de bord',
+    'adm-decisions': 'Registre des décisions',
+    'adm-tasks': 'Tâches administratives',
+    'adm-meetings': 'Réunions de direction',
+    'adm-policies': 'Politiques & procédures',
+    'adm-checklists': 'Checklists',
+    'adm-contracts': 'Contrats & documents légaux',
+    'adm-budget': 'Budget & dépenses',
+    'adm-contacts': 'Contacts clés',
+    'adm-members': 'Suivi des membres',
+    'adm-access': 'Registre des accès',
+    'adm-incidents': 'Incidents',
+    'adm-risks': 'Registre des risques',
+    'adm-backup': 'Sauvegarde & exports',
+    'adm-api': 'Explorateur API v2',
+    'sec-center': 'Centre de sécurité',
+    'sec-logins': 'Surveillance des connexions',
+    'sec-accounts': 'Comptes & sessions',
+    'sec-firewall': 'Pare-feu IP',
+    'sec-config': 'Configuration & santé',
+    'sec-audit': 'Journal d’audit',
+    'sec-tools': 'Boîte à outils cybersécurité'
   };
+
+  // Registres génériques : l'identifiant de page « adm-notes » correspond à la collection « adm_notes ».
+  var ADM_COLLECTIONS = ['adm-notes', 'adm-journal', 'adm-decisions', 'adm-tasks', 'adm-meetings', 'adm-policies', 'adm-checklists',
+    'adm-contracts', 'adm-budget', 'adm-contacts', 'adm-members', 'adm-access', 'adm-incidents', 'adm-risks'];
+
+  function isAdminRoute(route) { return /^(adm|sec)-/.test(route); }
 
   var chatTimer = null;
 
@@ -134,8 +249,14 @@
           '</div>' +
           '<nav class="sidebar-nav">' +
             NAV_SECTIONS.map(function (sec) {
-              return '<div class="nav-section">' +
-                '<div class="nav-section-label">' + sec.label + '</div>' +
+              if (sec.adminOnly && !AG.isAdmin()) return '';
+              var hasActive = sec.items.some(function (it) { return it.id === st.route; });
+              var collapsed = isSectionCollapsed(sec) && !hasActive;
+              return '<div class="nav-section' + (collapsed ? ' collapsed' : '') + '">' +
+                (sec.collapsible
+                  ? '<button class="nav-section-label nav-section-toggle" data-toggle-section="' + AG.esc(sec.label) + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '"><span>' + sec.label + '</span><span class="nav-chevron">' + I('chevron', 12) + '</span></button>'
+                  : '<div class="nav-section-label">' + sec.label + '</div>') +
+                '<div class="nav-section-items">' +
                 sec.items.map(function (item) {
                   if (item.ownerOnly && !AG.isOwner()) return '';
                   if (item.perm && !AG.hasPerm(item.perm)) return '';
@@ -148,6 +269,7 @@
                     '<span>' + item.label + '</span>' + badge +
                   '</button>';
                 }).join('') +
+                '</div>' +
               '</div>';
             }).join('') +
           '</nav>' +
@@ -208,6 +330,17 @@
     root.querySelectorAll('[data-route]').forEach(function (b) {
       b.addEventListener('click', function () { navigate(b.getAttribute('data-route')); });
     });
+    root.querySelectorAll('[data-toggle-section]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var label = b.getAttribute('data-toggle-section');
+        var section = b.closest('.nav-section');
+        var willCollapse = !section.classList.contains('collapsed');
+        navCollapsed[label] = willCollapse;
+        saveCollapsed(navCollapsed);
+        section.classList.toggle('collapsed', willCollapse);
+        b.setAttribute('aria-expanded', willCollapse ? 'false' : 'true');
+      });
+    });
     document.getElementById('logout-btn').addEventListener('click', async function () {
       stopChatPolling();
       try { await AG.api('/api/auth?action=logout', { method: 'POST' }); } catch (_) {}
@@ -242,6 +375,25 @@
     else if (r === 'software') AG.views.renderSoftware(el);
     else if (r === 'team') AG.views.renderTeam(el);
     else if (r === 'settings') AG.views.renderSettings(el);
+    else if (isAdminRoute(r)) renderAdminView(el, r);
+    else AG.views.renderDashboard(el);
+  }
+
+  var ADMIN_RENDERERS = {
+    'adm-dashboard': 'renderAdmDashboard', 'adm-agenda': 'renderAdmAgenda', 'adm-search': 'renderAdmSearch',
+    'adm-backup': 'renderAdmBackup', 'adm-api': 'renderAdmApi',
+    'sec-center': 'renderSecCenter', 'sec-logins': 'renderSecLogins', 'sec-accounts': 'renderSecAccounts',
+    'sec-firewall': 'renderSecFirewall', 'sec-config': 'renderSecConfig', 'sec-audit': 'renderSecAudit', 'sec-tools': 'renderSecTools'
+  };
+
+  function renderAdminView(el, r) {
+    if (!AG.isAdmin()) {
+      el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Accès réservé aux administrateurs</strong><span>Cette section n’est pas disponible pour votre rôle.</span></div></div>';
+      return;
+    }
+    if (ADM_COLLECTIONS.indexOf(r) !== -1) { AG.views.renderAdmCollection(el, r.replace(/-/g, '_')); return; }
+    var fn = ADMIN_RENDERERS[r];
+    if (fn && AG.views[fn]) AG.views[fn](el);
     else AG.views.renderDashboard(el);
   }
 
