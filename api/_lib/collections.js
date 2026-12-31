@@ -9,6 +9,7 @@ const PRIORITY = [['low', 'Basse', ''], ['normal', 'Normale', 'blue'], ['high', 
 const SEVERITY = [['low', 'Faible', 'sage'], ['medium', 'Moyenne', 'amber'], ['high', 'Élevée', 'crimson'], ['critical', 'Critique', 'crimson']];
 
 function today() { return new Date().toISOString().slice(0, 10); }
+function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 function daysBetween(fromIso, toIso) {
   const a = Date.parse(fromIso + 'T00:00:00Z');
   const b = Date.parse(toIso + 'T00:00:00Z');
@@ -147,6 +148,49 @@ const COLLECTIONS = {
       { key: 'status', type: 'select', label: 'Statut', default: 'planned', options: [['planned', 'Prévue', 'blue'], ['paid', 'Payée', 'sage'], ['cancelled', 'Annulée', '']] },
       { key: 'notes', type: 'textarea', label: 'Notes', max: 2000 }
     ]
+  },
+  adm_commissions: {
+    label: 'Mes commissions', singular: 'Commission', icon: 'wallet', prefix: 'mcom', layout: 'kanban', ownerOnly: true,
+    titleField: 'title', statusField: 'status',
+    columns: ['title', 'client', 'kind', 'status', 'amount', 'balance', 'dueDate'],
+    kanbanBadges: ['kind'], kanbanMeta: ['client', 'amount'],
+    search: ['title', 'client', 'contact', 'channel', 'description', 'notes', 'tags'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Mission / projet', required: true, max: 160 },
+      { key: 'client', type: 'text', label: 'Client', required: true, max: 120 },
+      { key: 'kind', type: 'select', label: 'Type de travail', default: 'script', options: [['script', 'Script / système', 'blue'], ['ui', 'Interface (UI)', 'accent'], ['map', 'Map / décor', 'sage'], ['model', 'Modèle 3D / animation', 'amber'], ['game', 'Jeu complet', 'crimson'], ['fix', 'Correction de bug', ''], ['other', 'Autre', '']] },
+      { key: 'status', type: 'select', label: 'Statut', default: 'lead', options: [['lead', 'Prospect', ''], ['quote', 'Devis envoyé', 'blue'], ['doing', 'En cours', 'amber'], ['delivered', 'Livré · à encaisser', 'accent'], ['paid', 'Payé', 'sage'], ['cancelled', 'Annulé / refusé', 'crimson']] },
+      { key: 'currency', type: 'select', label: 'Monnaie', default: 'ROBUX', options: [['ROBUX', 'Robux (R$)', 'accent'], ['EUR', 'Euro (€)', 'blue'], ['USD', 'Dollar ($)', 'sage']] },
+      { key: 'amount', type: 'amount', label: 'Montant convenu', hint: 'Ce que le client te paie pour la mission.' },
+      { key: 'paidAmount', type: 'amount', label: 'Déjà reçu (acompte)', hint: 'Laisse 0 tant que rien n’a été versé.' },
+      { key: 'feePct', type: 'number', label: 'Frais / taxe (%)', min: 0, max: 100, default: 0, hint: 'Ex. 30 pour la taxe Roblox, ou les frais de ta plateforme de paiement.' },
+      { key: 'startDate', type: 'date', label: 'Début' },
+      { key: 'dueDate', type: 'date', label: 'Échéance (livraison ou paiement)' },
+      { key: 'paidDate', type: 'date', label: 'Payé le', hint: 'Sert au graphique des encaissements par mois.' },
+      { key: 'channel', type: 'text', label: 'Canal (Discord, Roblox…)', max: 60 },
+      { key: 'contact', type: 'text', label: 'Contact du client', max: 160 },
+      { key: 'url', type: 'url', label: 'Lien (brief, devis, jeu)' },
+      { key: 'description', type: 'textarea', label: 'Détails de la mission', max: 3000 },
+      { key: 'notes', type: 'textarea', label: 'Notes privées', max: 3000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' },
+      { key: 'netAmount', type: 'amount', label: 'Net estimé', virtual: true },
+      { key: 'balance', type: 'amount', label: 'Reste à encaisser', virtual: true }
+    ],
+    compute: function (it) {
+      const amount = Number(it.amount) || 0;
+      const paid = Number(it.paidAmount) || 0;
+      const keep = 1 - (Number(it.feePct) || 0) / 100;
+      const open = it.status === 'doing' || it.status === 'delivered';
+      const received = it.status === 'paid' ? Math.max(amount, paid) : paid;
+      return {
+        netAmount: round2(amount * keep),
+        balance: open ? round2(Math.max(0, amount - paid)) : 0,
+        receivedAmount: round2(received),
+        receivedNet: round2(received * keep),
+        isLate: Boolean(open && it.dueDate && it.dueDate < today())
+      };
+    },
+    overdue: function (it) { return (it.status === 'doing' || it.status === 'delivered') && Boolean(it.dueDate) && it.dueDate < today(); }
   },
   adm_contacts: {
     label: 'Contacts clés', singular: 'Contact', icon: 'userPlus', prefix: 'ctc', layout: 'table',
@@ -294,6 +338,10 @@ function coerce(f, raw) {
       if (f.max !== undefined) n = Math.min(f.max, n);
       return f.type === 'money' ? Math.max(0, Math.round(n)) : n;
     }
+    case 'amount': {
+      const n = Number(raw);
+      return Number.isFinite(n) ? Math.min(1e9, Math.max(0, round2(n))) : 0;
+    }
     case 'date': {
       const s = String(raw || '').slice(0, 10);
       return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
@@ -310,7 +358,7 @@ function defaultFor(f) {
   if (f.default !== undefined) return f.default;
   switch (f.type) {
     case 'bool': return false;
-    case 'number': case 'money': return 0;
+    case 'number': case 'money': case 'amount': return 0;
     case 'tags': case 'checklist': return [];
     case 'select': return f.options[0][0];
     default: return '';
@@ -339,15 +387,21 @@ function withVirtuals(def, item) {
   return def.compute ? Object.assign({}, item, def.compute(item)) : item;
 }
 
+// Registres visibles pour un utilisateur : ceux marqués ownerOnly sont réservés au fondateur.
+function visibleNames(isOwner) {
+  return Object.keys(COLLECTIONS).filter(function (n) { return isOwner || !COLLECTIONS[n].ownerOnly; });
+}
+
 // Description sérialisable (sans fonctions) envoyée à l'interface.
-function publicMeta() {
+function publicMeta(isOwner) {
   const out = {};
-  Object.keys(COLLECTIONS).forEach(function (name) {
+  visibleNames(isOwner).forEach(function (name) {
     const d = COLLECTIONS[name];
     out[name] = {
-      name: name, label: d.label, singular: d.singular, icon: d.icon, layout: d.layout,
+      name: name, label: d.label, singular: d.singular, icon: d.icon, layout: d.layout, ownerOnly: Boolean(d.ownerOnly),
       titleField: d.titleField, statusField: d.statusField || null, bodyField: d.bodyField || null,
       badgeFields: d.badgeFields || [], metaFields: d.metaFields || [], columns: d.columns || null,
+      kanbanBadges: d.kanbanBadges || null, kanbanMeta: d.kanbanMeta || null,
       progressField: d.progressField || null, fields: d.fields
     };
   });
@@ -360,6 +414,6 @@ function newItem(def, values, actor) {
 }
 
 module.exports = {
-  COLLECTIONS, CHECKLIST_TEMPLATES, validate, withVirtuals, publicMeta, newItem, editableFields,
-  today, daysBetween
+  COLLECTIONS, CHECKLIST_TEMPLATES, validate, withVirtuals, publicMeta, visibleNames, newItem, editableFields,
+  today, daysBetween, round2
 };

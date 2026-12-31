@@ -294,9 +294,19 @@
     return cols;
   }
 
+  // Montant dans la monnaie de la ligne (Robux, euro ou dollar) ; les monnaies ne sont jamais mélangées.
+  function fmtMoney(v, cur) {
+    var n = Number(v || 0);
+    if (cur === 'EUR' || cur === 'USD') {
+      return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
+    }
+    return AG.fmtRobux(n);
+  }
+
   function cell(f, it, long) {
     var v = it[f.key];
     switch (f.type) {
+      case 'amount': return v ? esc(fmtMoney(v, it.currency)) : '<span class="td-muted">—</span>';
       case 'select': {
         var o = optionOf(f, v);
         return o ? badge(o[2], o[1]) : (v ? esc(v) : '<span class="td-muted">—</span>');
@@ -332,6 +342,7 @@
   }
 
   function isOverdue(def, it) {
+    if (it.isLate === true) return true;
     return def.name === 'adm_tasks' && it.status !== 'done' && it.dueDate && it.dueDate < todayStr();
   }
 
@@ -341,7 +352,8 @@
     return ui(name).items;
   }
 
-  V.renderAdmCollection = async function (el, name) {
+  V.renderAdmCollection = async function (el, name, opts) {
+    opts = opts || {};
     var route = AG.state.route;
     var meta;
     try { meta = await loadMeta(); } catch (err) { el.innerHTML = errorState(err); return; }
@@ -359,6 +371,7 @@
         '<button class="btn btn-secondary btn-sm" id="coll-csv" title="Exporter en CSV">' + I('download', 13) + ' CSV</button>' +
         '<button class="btn btn-secondary btn-sm" id="coll-json" title="Exporter en JSON">' + I('download', 13) + ' JSON</button>' +
         '<button class="btn btn-primary btn-sm" id="coll-new">' + I('plus', 14) + ' Nouveau</button>') +
+      '<div id="coll-top"></div>' +
       '<div class="filter-bar">' +
         '<input class="input" id="coll-q" style="max-width:260px;" placeholder="Rechercher…" value="' + esc(u.q) + '" />' +
         (statusField ? '<div class="pill-tabs" id="coll-status"></div>' : '') +
@@ -368,6 +381,9 @@
       '<div id="coll-body">' + spinner() + '</div>';
 
     var body = el.querySelector('#coll-body');
+    // Permet à une vue (ex. « Mes commissions ») d'afficher une synthèse au-dessus du registre et de la rafraîchir après chaque modification.
+    function changed() { if (opts.onChange) { try { opts.onChange(); } catch (_) {} } }
+    if (opts.onMount) opts.onMount(el.querySelector('#coll-top'));
 
     function filtered() {
       var q = u.q.toLowerCase();
@@ -403,7 +419,7 @@
     }
 
     function refresh() {
-      return loadItems(name).then(function () { if (alive(el, route)) { drawControls(); draw(); } })
+      return loadItems(name).then(function () { if (alive(el, route)) { drawControls(); draw(); changed(); } })
         .catch(function (err) { AG.toast(err.message, 'error'); });
     }
 
@@ -472,6 +488,7 @@
         delete u.sel[it.id];
         drawControls(); draw();
         AG.toast('Supprimé.', 'success');
+        changed();
       });
     }
 
@@ -561,6 +578,7 @@
           try {
             var patch = {}; patch[statusField.key] = target;
             await AG.v2(name + '/' + it.id, { method: 'PATCH', body: patch });
+            changed();
           } catch (err) {
             it[statusField.key] = prev;
             drawControls(); draw();
@@ -590,6 +608,104 @@
     draw();
   };
 
+  // ==================== MES COMMISSIONS (fondateur) ====================
+  // Missions de développeur payées par des clients : revenus personnels du fondateur, distincts des
+  // commissions de recrutement que le studio verse (onglet « Commissions »). Montants jamais mélangés entre monnaies.
+
+  var COM = { cur: '' };
+
+  function monthLabel(m, long) {
+    var d = new Date(m + '-01T12:00:00');
+    return d.toLocaleDateString('fr-FR', long ? { month: 'long', year: 'numeric' } : { month: 'short' }).replace('.', '');
+  }
+
+  function incomeChart(series, cur) {
+    var w = 640, h = 170, padL = 44, padB = 24, padT = 8, padR = 6;
+    var max = Math.max.apply(null, series.map(function (x) { return x.net; }).concat([1]));
+    var plotH = h - padB - padT;
+    var bw = (w - padL - padR) / series.length;
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="chart-svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Encaissements nets par mois">';
+    [0, 0.5, 1].forEach(function (f) {
+      var y = padT + plotH - plotH * f;
+      svg += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + y + '" y2="' + y + '" stroke="var(--border)" stroke-dasharray="3 4"/>' +
+        '<text x="' + (padL - 5) + '" y="' + (y + 3.5) + '" text-anchor="end" fill="var(--text-muted)" font-size="10">' + esc(AG.fmtCompact(max * f)) + '</text>';
+    });
+    series.forEach(function (r, i) {
+      var x = padL + i * bw + 3;
+      var wid = Math.max(3, bw - 6);
+      var bh = r.net / max * plotH;
+      var y0 = padT + plotH;
+      var tip = monthLabel(r.month, true) + ' — ' + fmtMoney(r.net, cur) + ' net (' + fmtMoney(r.gross, cur) + ' brut, ' + r.count + ' mission(s) soldée(s))';
+      svg += bh
+        ? '<rect x="' + x.toFixed(1) + '" y="' + (y0 - bh).toFixed(1) + '" width="' + wid.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="var(--accent)"><title>' + esc(tip) + '</title></rect>'
+        : '<rect x="' + x.toFixed(1) + '" y="' + (y0 - 1.5) + '" width="' + wid.toFixed(1) + '" height="1.5" fill="var(--border-strong)"><title>' + esc(tip) + '</title></rect>';
+      svg += '<text x="' + (x + wid / 2).toFixed(1) + '" y="' + (h - 7) + '" text-anchor="middle" fill="var(--text-muted)" font-size="10">' + esc(monthLabel(r.month, false)) + '</text>';
+    });
+    return svg + '</svg>';
+  }
+
+  var CUR_LABEL = { ROBUX: 'Robux (R$)', EUR: 'Euro (€)', USD: 'Dollar ($)' };
+
+  function drawCommissionSummary(slot, sum) {
+    if (!sum.total) {
+      slot.innerHTML = '<div class="callout callout-accent mb-3" style="display:flex;">' + I('wallet', 16) +
+        '<div><strong>Aucune commission pour l’instant.</strong> Ajoute ta première mission avec « Nouveau » : ce que tes clients te doivent, ce qu’ils t’ont déjà versé et tes encaissements par mois s’afficheront ici.</div></div>';
+      return;
+    }
+    if (!COM.cur || sum.currencies.indexOf(COM.cur) === -1) COM.cur = sum.currencies[0];
+    var cur = COM.cur;
+    var b = sum.byCurrency[cur];
+    var money = function (v) { return fmtMoney(v, cur); };
+
+    var tabs = sum.currencies.length > 1
+      ? '<div class="pill-tabs mb-3" id="com-cur">' + sum.currencies.map(function (c) {
+          return '<button class="pill-tab' + (c === cur ? ' active' : '') + '" data-cur="' + esc(c) + '">' + esc(CUR_LABEL[c] || c) + ' (' + sum.byCurrency[c].count + ')</button>';
+        }).join('') + '</div>'
+      : '';
+
+    var clients = b.topClients.length
+      ? b.topClients.map(function (c, i) {
+          return '<div class="dl-row"><div class="dl-date">' + (i + 1) + '</div>' +
+            '<div class="alert-body"><strong>' + esc(c.client) + '</strong><span>' + c.count + ' mission(s) · ' + esc(money(c.received)) + ' brut</span></div>' +
+            '<strong>' + esc(money(c.net)) + '</strong></div>';
+        }).join('')
+      : '<div class="empty-state" style="padding:22px;"><span>Aucun paiement reçu pour l’instant.</span></div>';
+
+    slot.innerHTML = tabs +
+      '<div class="grid-4 mb-3" id="com-kpis">' +
+        kpi('Reste à encaisser', money(b.toCollect), b.toCollectCount + ' mission(s)' + (b.lateCount ? ' · <span style="color:var(--crimson);">' + b.lateCount + ' en retard (' + esc(money(b.lateAmount)) + ')</span>' : ''), 'wallet', b.lateCount ? 'accent' : 'amber') +
+        kpi('En cours', money(b.active), b.activeCount + ' mission(s)' + (b.pipelineCount ? ' · pipeline ' + esc(money(b.pipeline)) + ' (' + b.pipelineCount + ' prospect/devis)' : ''), 'tasks', 'blue') +
+        kpi('Encaissé (net)', money(b.receivedNet), 'Brut ' + esc(money(b.received)) + (b.deposits ? ' · dont ' + esc(money(b.deposits)) + ' d’acomptes' : ''), 'check', 'sage') +
+        kpi('Ce mois-ci (net)', money(b.thisMonthNet), 'Année : ' + esc(money(b.yearNet)) + (b.avgTicket ? ' · panier moyen ' + esc(money(b.avgTicket)) : ''), 'activity', 'accent') +
+      '</div>' +
+      '<div class="grid-asymmetric mb-4" style="align-items:start;">' +
+        '<div class="card"><div class="card-header"><div><div class="card-title">Encaissé par mois</div><div class="card-subtitle">Net après frais, missions soldées sur 12 mois · ' + esc(CUR_LABEL[cur] || cur) + '</div></div></div>' + incomeChart(b.series, cur) + '</div>' +
+        '<div class="card"><div class="card-header"><div class="card-title">Meilleurs clients</div></div>' + clients + '</div>' +
+      '</div>';
+
+    slot.querySelectorAll('#com-cur [data-cur]').forEach(function (btn) {
+      btn.addEventListener('click', function () { COM.cur = btn.getAttribute('data-cur'); drawCommissionSummary(slot, sum); });
+    });
+  }
+
+  V.renderAdmCommissions = function (el) {
+    var route = AG.state.route;
+    var slot = null;
+    var last = null;
+    function load() {
+      return AG.v2('adm_commissions/summary').then(function (r) {
+        last = r.summary;
+        if (slot && alive(el, route)) drawCommissionSummary(slot, last);
+      }).catch(function (err) {
+        if (slot && alive(el, route)) slot.innerHTML = errorState(err);
+      });
+    }
+    return V.renderAdmCollection(el, 'adm_commissions', {
+      onMount: function (s) { slot = s; slot.innerHTML = spinner(); load(); },
+      onChange: load
+    });
+  };
+
   function subtitleOf(name) {
     var m = {
       adm_notes: 'Notes confidentielles de direction, classées par catégorie.',
@@ -605,12 +721,14 @@
       adm_members: 'Suivi, performance et revues des membres de l’équipe.',
       adm_access: 'Qui a accès à quoi, avec double authentification et revues.',
       adm_incidents: 'Déclarer, analyser et clore les incidents de sécurité ou d’exploitation.',
-      adm_risks: 'Probabilité × impact, mesures de réduction et suivi.'
+      adm_risks: 'Probabilité × impact, mesures de réduction et suivi.',
+      adm_commissions: 'Tes missions de développeur : c’est le client qui te paie. Les commissions de recrutement du studio restent dans « Commissions ».'
     };
     return m[name] || '';
   }
 
   function emptyHint(name) {
+    if (name === 'adm_commissions') return 'Ajoute ta première mission : client, montant convenu, acompte et échéance. Tout reste visible par toi seul.';
     return name === 'adm_checklists' ? 'Astuce : créez une checklist à partir d’un modèle prêt à l’emploi.' : 'Les éléments créés ici sont visibles uniquement par les administrateurs.';
   }
 
@@ -677,12 +795,18 @@
       return '<div class="kanban-col" data-status="' + esc(o[0]) + '">' +
         '<div class="kanban-col-head"><div class="kanban-col-title">' + badge(o[2], o[1]) + '</div><span class="card-subtitle">' + list.length + '</span></div>' +
         list.map(function (it) {
-          var prio = def.fields.filter(function (f) { return f.type === 'select' && f.key !== statusField.key; }).slice(0, 2).map(function (f) { return cell(f, it); }).join(' ');
+          var prio = def.kanbanBadges
+            ? def.kanbanBadges.map(function (k) { return cell(fieldOf(def, k), it); }).join(' ')
+            : def.fields.filter(function (f) { return f.type === 'select' && f.key !== statusField.key; }).slice(0, 2).map(function (f) { return cell(f, it); }).join(' ');
+          var metaHtml = def.kanbanMeta
+            ? '<span>' + cell(fieldOf(def, def.kanbanMeta[0]), it) + '</span><strong>' + cell(fieldOf(def, def.kanbanMeta[1]), it) + '</strong>'
+            : '<span>' + esc(it.owner || it.detectedBy || '') + '</span><span>' + esc(it.dueDate || it.date ? AG.fmtDate(it.dueDate || it.date) : '') + '</span>';
           return '<div class="task-card k-card" draggable="true" data-id="' + esc(it.id) + '">' +
             '<div class="task-title">' + esc(it[def.titleField]) + '</div>' +
             (it.description || it.notes ? '<div class="task-desc">' + esc(it.description || it.notes) + '</div>' : '') +
             '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">' + prio + (isOverdue(def, it) ? badge('crimson', 'En retard') : '') + '</div>' +
-            '<div class="task-meta"><span>' + esc(it.owner || it.detectedBy || '') + '</span><span>' + esc(it.dueDate || it.date ? AG.fmtDate(it.dueDate || it.date) : '') + '</span></div>' +
+            '<div class="task-meta">' + metaHtml + '</div>' +
+            (def.kanbanMeta && it.dueDate ? '<div class="task-meta" style="margin-top:4px;"><span>' + I('calendar', 11) + ' ' + esc(AG.fmtDate(it.dueDate)) + '</span></div>' : '') +
           '</div>';
         }).join('') + '</div>';
     }).join('') + '</div>';
@@ -690,9 +814,14 @@
 
   // ----- formulaires
 
-  var SHORT = { select: 1, number: 1, money: 1, date: 1, person: 1, bool: 1 };
+  var SHORT = { select: 1, number: 1, money: 1, amount: 1, date: 1, person: 1, bool: 1 };
 
   function fieldHtml(f, val) {
+    var h = fieldHtmlRaw(f, val);
+    return f.hint ? h.replace(/<\/div>$/, '<span class="field-hint">' + esc(f.hint) + '</span></div>') : h;
+  }
+
+  function fieldHtmlRaw(f, val) {
     var id = 'ff-' + f.key;
     var req = f.required ? ' <span style="color:var(--crimson);">*</span>' : '';
     var label = '<label class="field-label" for="' + id + '">' + esc(f.label) + req + '</label>';
@@ -705,7 +834,11 @@
           (f.options || []).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (v === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
       case 'number':
       case 'money':
-        return '<div class="field">' + label + '<input class="input" type="number" id="' + id + '" data-key="' + f.key + '" step="1"' + (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + ' value="' + esc(v === undefined || v === null ? '' : v) + '" /></div>';
+      case 'amount': {
+        var min = f.min !== undefined ? f.min : (f.type === 'amount' || f.type === 'money' ? 0 : undefined);
+        return '<div class="field">' + label + '<input class="input" type="number" id="' + id + '" data-key="' + f.key + '" step="' + (f.type === 'amount' ? '0.01' : '1') + '"' +
+          (min !== undefined ? ' min="' + min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + ' value="' + esc(v === undefined || v === null ? '' : v) + '" /></div>';
+      }
       case 'date':
         return '<div class="field">' + label + '<input class="input" type="date" id="' + id + '" data-key="' + f.key + '" value="' + esc(v || '') + '" /></div>';
       case 'bool':
@@ -775,6 +908,12 @@
         }
         var first = form.querySelector('input.input,textarea');
         if (first) first.focus();
+        if (def.name === 'adm_commissions') {
+          // Passer une mission à « Payé » pré-remplit la date de paiement (modifiable).
+          var stSel = form.querySelector('[data-key="status"]');
+          var pdIn = form.querySelector('[data-key="paidDate"]');
+          if (stSel && pdIn) stSel.addEventListener('change', function () { if (stSel.value === 'paid' && !pdIn.value) pdIn.value = todayStr(); });
+        }
 
         function collect() {
           var out = {};
@@ -782,7 +921,7 @@
             var n = form.querySelector('[data-key="' + f.key + '"]');
             if (!n) return;
             if (f.type === 'bool') out[f.key] = n.checked;
-            else if (f.type === 'number' || f.type === 'money') { if (n.value !== '') out[f.key] = Number(n.value); }
+            else if (f.type === 'number' || f.type === 'money' || f.type === 'amount') { if (n.value !== '') out[f.key] = Number(n.value); }
             else if (f.type === 'tags') out[f.key] = n.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
             else if (f.type === 'checklist') {
               out[f.key] = Array.prototype.map.call(n.querySelectorAll('.chk-row'), function (r) {

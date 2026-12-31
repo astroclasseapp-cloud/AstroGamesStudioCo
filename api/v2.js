@@ -9,6 +9,7 @@ const { isSuperAdmin, createSessionCookie } = require('./_lib/auth');
 const { loadStore, saveStore, pushAudit, getSecurity, getAuthenticatedUser, getStorageMode, checkBlob } = require('./_lib/store');
 const C = require('./_lib/collections');
 const S = require('./_lib/security');
+const E = require('./_lib/earnings');
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -28,7 +29,8 @@ function toCsv(headers, rows) {
 }
 
 function ctxSecure(req) { return (req.headers && req.headers['x-forwarded-proto']) === 'https' || process.env.VERCEL === '1'; }
-function secCtx(ctx) { return { secure: ctxSecure(ctx.req) }; }
+function isOwnerCtx(ctx) { return isSuperAdmin(ctx.user); }
+function secCtx(ctx) { return { secure: ctxSecure(ctx.req), owner: isOwnerCtx(ctx) }; }
 function requireOwner(ctx) { if (!isSuperAdmin(ctx.user)) fail(403, 'Action réservée au fondateur.'); }
 function arr(store, name) { if (!Array.isArray(store[name])) store[name] = []; return store[name]; }
 
@@ -46,8 +48,8 @@ function route(method, path, desc, handler, opts) {
 }
 
 // ----- système
-route('GET', 'meta', 'Schémas des registres (champs, statuts, mises en page) et modèles de checklists.', function () {
-  return { collections: C.publicMeta(), templates: Object.keys(C.CHECKLIST_TEMPLATES).map(function (k) { return { id: k, title: C.CHECKLIST_TEMPLATES[k].title, items: C.CHECKLIST_TEMPLATES[k].items.length }; }) };
+route('GET', 'meta', 'Schémas des registres (champs, statuts, mises en page) et modèles de checklists.', function (ctx) {
+  return { collections: C.publicMeta(isOwnerCtx(ctx)), templates: Object.keys(C.CHECKLIST_TEMPLATES).map(function (k) { return { id: k, title: C.CHECKLIST_TEMPLATES[k].title, items: C.CHECKLIST_TEMPLATES[k].items.length }; }) };
 });
 route('GET', 'system/ping', 'Test de disponibilité (public).', function () { return { pong: true, time: new Date().toISOString() }; }, { public: true });
 route('GET', 'system/time', 'Heure du serveur (UTC et timestamp).', function () { const d = new Date(); return { iso: d.toISOString(), timestamp: d.getTime(), date: d.toISOString().slice(0, 10) }; });
@@ -55,10 +57,10 @@ route('GET', 'system/health', 'Santé du stockage, uptime, mémoire et volumes d
   let blob = null;
   try { blob = await checkBlob(); } catch (err) { blob = { ok: false, error: err.message }; }
   const cfg = S.configAudit();
-  return { storageMode: getStorageMode(), blob: blob, runtime: cfg.runtime, deployment: cfg.deployment, counts: S.collectionCounts(ctx.store), users: arr(ctx.store, 'users').length, auditEntries: arr(ctx.store, 'auditLogs').length };
+  return { storageMode: getStorageMode(), blob: blob, runtime: cfg.runtime, deployment: cfg.deployment, counts: S.collectionCounts(ctx.store, isOwnerCtx(ctx)), users: arr(ctx.store, 'users').length, auditEntries: arr(ctx.store, 'auditLogs').length };
 });
 route('GET', 'system/info', 'Environnement : runtime, déploiement, variables présentes (jamais leurs valeurs), dépendances.', function () { return S.configAudit(); });
-route('GET', 'system/endpoints', 'Catalogue de toutes les routes de l’API v2.', function () { return { endpoints: catalogue() }; });
+route('GET', 'system/endpoints', 'Catalogue de toutes les routes de l’API v2.', function (ctx) { return { endpoints: catalogue(isOwnerCtx(ctx)) }; });
 route('GET', 'admin/whoami', 'Votre session : identifiant, rôle, adresse IP et navigateur vus par le serveur.', function (ctx) {
   return { username: ctx.user.username, role: isSuperAdmin(ctx.user) ? 'owner' : ctx.user.role, ip: ctx.ip, userAgent: getUserAgent(ctx.req), https: ctxSecure(ctx.req) };
 });
@@ -67,13 +69,13 @@ route('GET', 'admin/whoami', 'Votre session : identifiant, rôle, adresse IP et 
 route('GET', 'admin/overview', 'Indicateurs du tableau de bord admin : sécurité, incidents, risques, contrats, tâches, échéances.', function (ctx) { return { overview: S.adminOverview(ctx.store, secCtx(ctx)) }; });
 route('GET', 'admin/notifications', 'Alertes : contrôles critiques, échéances en retard ou proches.', function (ctx) { return S.notifications(ctx.store, secCtx(ctx)); });
 route('GET', 'admin/deadlines', 'Échéances (tâches, contrats, revues…). Paramètres : from, to (AAAA-MM-JJ), includeOverdue=0.', function (ctx) {
-  return { deadlines: S.deadlines(ctx.store, { from: ctx.query.from, to: ctx.query.to, includeOverdue: ctx.query.includeOverdue !== '0' }) };
+  return { deadlines: S.deadlines(ctx.store, { from: ctx.query.from, to: ctx.query.to, includeOverdue: ctx.query.includeOverdue !== '0', owner: isOwnerCtx(ctx) }) };
 });
-route('GET', 'admin/search', 'Recherche globale dans tous les registres et comptes. Paramètre : q (2 caractères min.).', function (ctx) { return { results: S.search(ctx.store, ctx.query.q) }; });
-route('GET', 'admin/counts', 'Nombre d’éléments dans chaque registre.', function (ctx) { return { counts: S.collectionCounts(ctx.store) }; });
+route('GET', 'admin/search', 'Recherche globale dans tous les registres et comptes. Paramètre : q (2 caractères min.).', function (ctx) { return { results: S.search(ctx.store, ctx.query.q, isOwnerCtx(ctx)) }; });
+route('GET', 'admin/counts', 'Nombre d’éléments dans chaque registre.', function (ctx) { return { counts: S.collectionCounts(ctx.store, isOwnerCtx(ctx)) }; });
 route('GET', 'admin/stats', 'Répartition par statut de chaque registre.', function (ctx) {
   const out = {};
-  Object.keys(C.COLLECTIONS).forEach(function (n) {
+  C.visibleNames(isOwnerCtx(ctx)).forEach(function (n) {
     const def = C.COLLECTIONS[n];
     const rows = arr(ctx.store, n);
     const by = {};
@@ -89,6 +91,12 @@ route('GET', 'admin/export', 'Sauvegarde complète du portail en JSON (sans mots
   ctx.dirty = true;
   return raw('application/json; charset=utf-8', JSON.stringify(backup, null, 2), 'astrogames-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.json');
 });
+
+// ----- mes commissions (revenus de développeur freelance — fondateur uniquement)
+route('GET', 'adm_commissions/summary', 'Synthèse des commissions par monnaie : pipeline, à encaisser, encaissé, 12 derniers mois, meilleurs clients. Fondateur uniquement.', function (ctx) {
+  requireOwner(ctx);
+  return { summary: E.summary(ctx.store) };
+}, { ownerOnly: true });
 
 // ----- cybersécurité
 route('GET', 'security/overview', 'Score de sécurité (0-100) et liste des contrôles avec recommandations.', function (ctx) { return { security: S.securityOverview(ctx.store, secCtx(ctx)) }; });
@@ -190,6 +198,8 @@ function filterAudit(ctx) {
 // ------------------------------------------------------------------ registres (CRUD générique)
 
 function titleOf(def, it) { return it[def.titleField] || '(sans titre)'; }
+// Les registres réservés au fondateur n'écrivent jamais leur contenu dans le journal d'audit (visible des autres admins).
+function auditSubject(def, it) { return def.ownerOnly ? '.' : ' : ' + titleOf(def, it); }
 
 function listItems(ctx, name) {
   const def = C.COLLECTIONS[name];
@@ -280,7 +290,7 @@ function collectionRoute(ctx, name, rest) {
     if (arr(store, name).length >= 2000) fail(400, 'Limite de 2000 éléments atteinte pour ce registre.');
     const item = C.newItem(def, v.values, ctx.user.username);
     arr(store, name).unshift(item);
-    pushAudit(store, ctx.user.username, 'ADM_CREATE', def.singular + ' créé(e) : ' + titleOf(def, item), ctx.meta);
+    pushAudit(store, ctx.user.username, 'ADM_CREATE', def.singular + ' créé(e)' + auditSubject(def, item), ctx.meta);
     ctx.dirty = true;
     return { item: C.withVirtuals(def, item) };
   }
@@ -291,7 +301,7 @@ function collectionRoute(ctx, name, rest) {
     const v = C.validate(def, ctx.body, 'update');
     if (v.error) fail(400, v.error);
     Object.assign(it, v.values, { updatedAt: new Date().toISOString() });
-    pushAudit(store, ctx.user.username, 'ADM_UPDATE', def.singular + ' modifié(e) : ' + titleOf(def, it), ctx.meta);
+    pushAudit(store, ctx.user.username, 'ADM_UPDATE', def.singular + ' modifié(e)' + auditSubject(def, it), ctx.meta);
     ctx.dirty = true;
     return { item: C.withVirtuals(def, it) };
   }
@@ -301,7 +311,7 @@ function collectionRoute(ctx, name, rest) {
     const idx = rows.findIndex(function (r) { return r.id === id; });
     if (idx === -1) fail(404, 'Élément introuvable.');
     const removed = rows.splice(idx, 1)[0];
-    pushAudit(store, ctx.user.username, 'ADM_DELETE', def.singular + ' supprimé(e) : ' + titleOf(def, removed), ctx.meta);
+    pushAudit(store, ctx.user.username, 'ADM_DELETE', def.singular + ' supprimé(e)' + auditSubject(def, removed), ctx.meta);
     ctx.dirty = true;
     return { deleted: id };
   }
@@ -310,13 +320,14 @@ function collectionRoute(ctx, name, rest) {
 
 // ------------------------------------------------------------------ catalogue
 
-function catalogue() {
+function catalogue(isOwner) {
   const out = [];
   Object.keys(ROUTES).forEach(function (k) {
     const r = ROUTES[k];
+    if (r.ownerOnly && !isOwner) return;
     out.push({ method: r.method, path: r.path, group: r.path.split('/')[0], desc: r.desc, public: Boolean(r.public) });
   });
-  Object.keys(C.COLLECTIONS).forEach(function (n) {
+  C.visibleNames(isOwner).forEach(function (n) {
     const l = C.COLLECTIONS[n].label;
     [['GET', n, 'Liste de « ' + l + ' » (q, status, sort, order, limit, offset, overdue).'],
       ['GET', n + '/stats', 'Statistiques de « ' + l + ' ».'],
@@ -360,7 +371,10 @@ module.exports = async function handler(req, res) {
 
     let result;
     if (ROUTES[method + ' ' + path]) result = await ROUTES[method + ' ' + path].handler(ctx, res);
-    else if (C.COLLECTIONS[segs[0]]) result = collectionRoute(ctx, segs[0], segs.slice(1));
+    else if (C.COLLECTIONS[segs[0]]) {
+      if (C.COLLECTIONS[segs[0]].ownerOnly && !isSuperAdmin(user)) return sendError(res, 403, 'Section réservée au fondateur.');
+      result = collectionRoute(ctx, segs[0], segs.slice(1));
+    }
     else return sendError(res, 404, 'Route inconnue : ' + method + ' ' + path + '. Voir /api/v2?route=system/endpoints');
 
     if (ctx.dirty) await saveStore(store);
