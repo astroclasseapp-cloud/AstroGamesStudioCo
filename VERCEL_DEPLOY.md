@@ -54,6 +54,7 @@ Toutes les requêtes passent par le proxy serverless sécurisé (protégé par s
 Une fois connecté avec un compte **Fondateur** ou **Administrateur**, la barre latérale affiche six sections supplémentaires (repliables) :
 
 - **Console admin** : tableau de bord (score de sécurité, alertes, matrice des risques, échéances, activité), agenda et recherche globale.
+- **Mes commissions** (fondateur uniquement) : suivi de tes missions de développeur **payées par tes clients** (distinct de l’onglet « Commissions » du studio, qui concerne les commissions de recrutement versées). Kanban Prospect → Devis → En cours → Livré → Payé, montant convenu, acompte, frais/taxe (ex. 30 % Roblox), échéance, et synthèse par monnaie (Robux, euro, dollar — jamais additionnées) : reste à encaisser, encaissé net, graphique sur 12 mois, meilleurs clients. Les échéances alimentent l’agenda et les alertes. Les autres administrateurs ne voient ni l’onglet, ni les données (liste, recherche, agenda, compteurs, API) : l’API répond 403, et le journal d’audit n’enregistre jamais le titre ni le client.
 - **Notes & registres** : notes administratives, journal de bord, décisions, tâches admin (kanban), réunions, politiques, checklists (avec modèles).
 - **Juridique & finances** : contrats et documents légaux (alerte avant échéance), budget et dépenses, contacts clés.
 - **Équipe & accès** : suivi des membres, registre des accès (double authentification, revues périodiques).

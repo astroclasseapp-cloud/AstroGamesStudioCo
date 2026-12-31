@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 const { getBlobConfig, getKvConfig, getStorageMode, getSecurity } = require('./store');
 const { isSuperAdmin } = require('./auth');
-const { COLLECTIONS, withVirtuals, today, daysBetween } = require('./collections');
+const { COLLECTIONS, withVirtuals, today, daysBetween, visibleNames } = require('./collections');
 
 const DAY = 86400000;
 
@@ -253,7 +253,8 @@ const DEADLINE_SOURCES = [
   ['adm_members', 'nextReview', 'Point membre', function (i) { return i.status !== 'alumni'; }, 'member'],
   ['adm_notes', 'reviewDate', 'Note à relire', function () { return true; }, 'title'],
   ['adm_policies', 'reviewDate', 'Politique à réviser', function (i) { return i.status !== 'archived'; }, 'title'],
-  ['adm_budget', 'date', 'Dépense prévue', function (i) { return i.status === 'planned'; }, 'title']
+  ['adm_budget', 'date', 'Dépense prévue', function (i) { return i.status === 'planned'; }, 'title'],
+  ['adm_commissions', 'dueDate', 'Commission', function (i) { return i.status === 'doing' || i.status === 'delivered'; }, 'title']
 ];
 
 function deadlines(store, opts) {
@@ -263,6 +264,7 @@ function deadlines(store, opts) {
   const to = o.to || new Date(Date.now() + 45 * DAY).toISOString().slice(0, 10);
   const out = [];
   DEADLINE_SOURCES.forEach(function (s) {
+    if (COLLECTIONS[s[0]].ownerOnly && !o.owner) return;
     list(store, s[0]).forEach(function (it) {
       const date = it[s[1]];
       if (!date || !s[3](it)) return;
@@ -294,7 +296,8 @@ function adminOverview(store, ctx) {
   const risks = list(store, 'adm_risks').map(function (r) { return withVirtuals(COLLECTIONS.adm_risks, r); });
   const contracts = list(store, 'adm_contracts');
   const checklists = list(store, 'adm_checklists').map(function (c) { return withVirtuals(COLLECTIONS.adm_checklists, c); });
-  const dl = deadlines(store);
+  const owner = Boolean(ctx && ctx.owner);
+  const dl = deadlines(store, { owner: owner });
   const openInc = incidents.filter(function (i) { return ['resolved', 'postmortem'].indexOf(i.status) === -1; });
   return {
     security: { score: sec.score, grade: sec.grade, summary: sec.summary },
@@ -323,13 +326,13 @@ function adminOverview(store, ctx) {
     pinnedNotes: list(store, 'adm_notes').filter(function (n) { return n.pinned; }).slice(0, 4).map(function (n) { return { id: n.id, title: n.title, category: n.category }; }),
     recentAudit: list(store, 'auditLogs').slice(0, 10),
     storageMode: getStorageMode(),
-    counts: collectionCounts(store)
+    counts: collectionCounts(store, owner)
   };
 }
 
-function collectionCounts(store) {
+function collectionCounts(store, owner) {
   const out = {};
-  Object.keys(COLLECTIONS).forEach(function (n) { out[n] = list(store, n).length; });
+  visibleNames(owner).forEach(function (n) { out[n] = list(store, n).length; });
   return out;
 }
 
@@ -339,7 +342,7 @@ function notifications(store, ctx) {
   sec.checks.forEach(function (c) {
     if (c.status === 'fail') items.push({ level: 'critical', title: c.title, detail: c.detail, route: c.route || 'sec-center' });
   });
-  deadlines(store, { to: new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10) }).forEach(function (d) {
+  deadlines(store, { to: new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10), owner: Boolean(ctx && ctx.owner) }).forEach(function (d) {
     if (d.state === 'overdue') items.push({ level: 'warn', title: d.kind + ' en retard', detail: d.title + ' (' + d.date + ')', route: d.collection.replace('_', '-') });
     else if (d.state === 'today' || d.state === 'soon') items.push({ level: 'info', title: d.kind + (d.daysLeft === 0 ? ' aujourd’hui' : ' dans ' + d.daysLeft + ' j'), detail: d.title, route: d.collection.replace('_', '-') });
   });
@@ -350,11 +353,11 @@ function notifications(store, ctx) {
 
 // ---------- recherche globale ----------
 
-function search(store, q) {
+function search(store, q, owner) {
   const needle = String(q || '').trim().toLowerCase();
   if (needle.length < 2) return [];
   const results = [];
-  Object.keys(COLLECTIONS).forEach(function (name) {
+  visibleNames(owner).forEach(function (name) {
     const def = COLLECTIONS[name];
     list(store, name).forEach(function (it) {
       const hay = def.search.map(function (k) { const v = it[k]; return Array.isArray(v) ? v.join(' ') : String(v || ''); }).join(' \n ');

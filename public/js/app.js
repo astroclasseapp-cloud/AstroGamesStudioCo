@@ -44,7 +44,8 @@
       items: [
         { id: 'adm-dashboard', label: 'Tableau de bord', icon: 'activity' },
         { id: 'adm-agenda', label: 'Agenda & échéances', icon: 'calendar' },
-        { id: 'adm-search', label: 'Recherche globale', icon: 'search' }
+        { id: 'adm-search', label: 'Recherche globale', icon: 'search' },
+        { id: 'adm-commissions', label: 'Mes commissions', icon: 'wallet', ownerOnly: true }
       ]
     },
     {
@@ -136,6 +137,7 @@
     team: 'Équipe & Rôles',
     settings: 'Paramètres',
     'adm-dashboard': 'Console d’administration',
+    'adm-commissions': 'Mes commissions (clients)',
     'adm-agenda': 'Agenda & échéances',
     'adm-search': 'Recherche globale',
     'adm-notes': 'Notes administratives',
@@ -381,7 +383,7 @@
 
   var ADMIN_RENDERERS = {
     'adm-dashboard': 'renderAdmDashboard', 'adm-agenda': 'renderAdmAgenda', 'adm-search': 'renderAdmSearch',
-    'adm-backup': 'renderAdmBackup', 'adm-api': 'renderAdmApi',
+    'adm-backup': 'renderAdmBackup', 'adm-api': 'renderAdmApi', 'adm-commissions': 'renderAdmCommissions',
     'sec-center': 'renderSecCenter', 'sec-logins': 'renderSecLogins', 'sec-accounts': 'renderSecAccounts',
     'sec-firewall': 'renderSecFirewall', 'sec-config': 'renderSecConfig', 'sec-audit': 'renderSecAudit', 'sec-tools': 'renderSecTools'
   };
@@ -389,6 +391,10 @@
   function renderAdminView(el, r) {
     if (!AG.isAdmin()) {
       el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Accès réservé aux administrateurs</strong><span>Cette section n’est pas disponible pour votre rôle.</span></div></div>';
+      return;
+    }
+    if (r === 'adm-commissions' && !AG.isOwner()) {
+      el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Réservé au fondateur</strong><span>Ces commissions personnelles ne sont visibles que par le compte fondateur.</span></div></div>';
       return;
     }
     if (ADM_COLLECTIONS.indexOf(r) !== -1) { AG.views.renderAdmCollection(el, r.replace(/-/g, '_')); return; }
