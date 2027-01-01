@@ -28,6 +28,7 @@
           '<span>' + AG.esc(AG.state.settings.studioName || 'AstroGames Studio') + '</span>' +
         '</div>' +
         '<div class="login-topbar">' +
+          '<a class="btn btn-secondary btn-sm" href="/" id="login-back-site">← Retour au site</a>' +
           '<button class="btn btn-secondary btn-sm" type="button" id="login-theme-toggle">' +
             I(dark ? 'sun' : 'moon', 15) + '<span>' + (dark ? 'Clair' : 'Sombre') + '</span>' +
           '</button>' +

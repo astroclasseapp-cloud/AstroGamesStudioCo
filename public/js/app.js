@@ -395,8 +395,7 @@
       try { await AG.api('/api/auth?action=logout', { method: 'POST' }); } catch (_) {}
       st.authenticated = false;
       st.user = null;
-      AG.views.renderLogin(root);
-      AG.toast('Vous êtes déconnecté.', 'info');
+      window.location.href = '/';
     });
   }
 

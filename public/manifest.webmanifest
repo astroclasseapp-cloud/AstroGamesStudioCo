@@ -2,7 +2,7 @@
   "name": "AstroGames Studio",
   "short_name": "AstroGames",
   "description": "Portail de gestion du studio AstroGames : commissions, factures, équipe et jeux Roblox.",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "background_color": "#000000",

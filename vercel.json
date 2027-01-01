@@ -51,14 +51,26 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/((?!api/|assets/|css/|js/|.*\\.[a-zA-Z0-9]+$).*)",
-      "destination": "/index.html"
+      "source": "/((?!api/|assets/|css/|js/|img/|.*\\.[a-zA-Z0-9]+$).+)",
+      "destination": "/app.html"
     }
   ],
   "crons": [
     {
       "path": "/api/v2?route=system/cron",
       "schedule": "17 5 * * *"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/portfolio",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/portfolio.html",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }

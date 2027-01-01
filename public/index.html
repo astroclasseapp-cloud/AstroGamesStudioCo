@@ -3,61 +3,201 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AstroGames Studio — Portail de gestion Roblox</title>
-  <meta name="description" content="Portail de gestion du studio de jeux vidéo Roblox AstroGamesStudioCo." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('ag_theme');
-        if (saved === 'dark' || saved === 'light') {
-          document.documentElement.setAttribute('data-theme', saved);
-        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-      } catch (e) {
-        document.documentElement.setAttribute('data-theme', 'light');
-      }
-    })();
-  </script>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F1E1B'/%3E%3Cpath d='M16 5l2.1 7.1L25 14l-6.9 1.9L16 23l-2.1-7.1L7 14l6.9-1.9z' fill='%23D97757'/%3E%3C/svg%3E" />
+  <title>AstroGames Studio — Jeux &amp; logiciels</title>
+  <meta name="description" content="Les jeux Roblox et les logiciels du studio AstroGames, et comment travailler avec nous." />
+  <meta name="theme-color" content="#000000" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#1f1e1b" />
+  <link rel="icon" type="image/png" href="/img/icon-192.png" />
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/styles.css" />
+  <style>
+    :root { --bg:#0c0c0e; --card:#16161a; --line:#2a2a31; --text:#f4f2ee; --muted:#a19d95; --accent:#e08364; --ok:#5bb487; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior:smooth; scroll-padding-top:70px; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+    a { color:var(--accent); }
+    .wrap { max-width:1040px; margin:0 auto; padding:0 20px 80px; }
+    .topbar { position:sticky; top:0; z-index:20; background:rgba(12,12,14,.86); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+    .topbar .in { max-width:1040px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:12px; }
+    .topbar .brand { display:flex; align-items:center; gap:10px; font-weight:600; color:var(--text); text-decoration:none; min-width:0; }
+    .topbar .brand img { width:34px; height:34px; border-radius:9px; border:1px solid var(--line); background:#000; flex:none; }
+    .topbar .brand span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .topbar .sp { flex:1; }
+    .topbar nav { display:flex; gap:4px; }
+    .topbar nav a { color:var(--muted); text-decoration:none; font-size:14px; padding:6px 10px; border-radius:8px; }
+    .topbar nav a:hover { color:var(--text); background:var(--card); }
+    @media (max-width:640px) { .topbar nav { display:none; } }
+    header.hero { text-align:center; padding:56px 0 36px; }
+    header.hero img { width:132px; height:132px; border-radius:28px; border:1px solid var(--line); }
+    header.hero h1 { font-size:clamp(28px,5vw,44px); margin:18px 0 6px; line-height:1.15; }
+    header.hero p { margin:0 auto; max-width:620px; color:var(--muted); }
+    .cta { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
+    .btn { display:inline-flex; align-items:center; gap:6px; padding:10px 18px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); text-decoration:none; font:inherit; font-size:14.5px; cursor:pointer; }
+    .btn.primary { background:var(--accent); border-color:var(--accent); color:#1c1b18; font-weight:600; }
+    h2 { font-size:24px; margin:48px 0 16px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+    .top { display:flex; gap:14px; align-items:center; }
+    .top img { width:64px; height:64px; border-radius:14px; object-fit:contain; background:#000; border:1px solid var(--line); flex:none; }
+    .top h3 { margin:0; font-size:18px; line-height:1.25; overflow-wrap:anywhere; }
+    .chips { display:flex; gap:6px; flex-wrap:wrap; }
+    .chip { font-size:12px; padding:2px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+    .card p { margin:0; color:var(--muted); font-size:14.5px; white-space:pre-line; overflow-wrap:anywhere; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; }
+    .about { color:var(--muted); max-width:760px; white-space:pre-line; }
+    ul.services { padding-left:20px; color:var(--muted); }
+    .log { border-left:2px solid var(--line); padding:2px 0 2px 14px; margin-bottom:12px; }
+    .log small { color:var(--muted); }
+    form { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; display:grid; gap:12px; max-width:620px; }
+    label { font-size:13px; color:var(--muted); display:grid; gap:4px; }
+    input, textarea, select { background:#0c0c0e; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; width:100%; }
+    textarea { min-height:110px; resize:vertical; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+    .msg { font-size:14px; padding:10px 12px; border-radius:10px; display:none; }
+    .msg.ok { display:block; background:rgba(91,180,135,.14); color:var(--ok); }
+    .msg.err { display:block; background:rgba(224,131,100,.14); color:var(--accent); }
+    .empty { text-align:center; padding:90px 0; color:var(--muted); }
+    footer { text-align:center; color:var(--muted); font-size:13px; padding:24px 0; border-top:1px solid var(--line); }
+    @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  </style>
 </head>
 <body>
-  <div id="app" class="app-boot">
-    <div class="boot-loader">
-      <div class="boot-spinner"></div>
-      <span>Chargement d’AstroGames Studio…</span>
-    </div>
-  </div>
-
-  <div id="modal-root" aria-live="polite"></div>
-  <div id="drawer-root" aria-live="polite"></div>
-  <div id="toast-root" class="toast-root" aria-live="polite"></div>
-
-  <script src="/js/icons.js"></script>
-  <script src="/js/core.js"></script>
-  <script src="/js/views-workspace.js"></script>
-  <script src="/js/views-finance.js"></script>
-  <script src="/js/views-roblox.js"></script>
-  <script src="/js/views-admin.js"></script>
-  <script src="/js/views-adm.js"></script>
-  <script src="/js/views-sec.js"></script>
-  <script src="/js/views-biz.js"></script>
-  <script src="/js/views-tools.js"></script>
-  <script src="/js/app.js"></script>
+  <div class="topbar"><div class="in" id="bar"></div></div>
+  <div class="wrap" id="root"><div class="empty">Chargement…</div></div>
   <script>
-    // Application installable (PWA) : le service worker ne met jamais l'API en cache.
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  (function () {
+    var root = document.getElementById('root');
+    var DEFAULT_LOGO = { game: '/img/logo-jeux.png', software: '/img/logo-logiciels.png' };
+    var KIND_TITLES = { game: 'Nos jeux', software: 'Nos logiciels', work: 'Réalisations', service: 'Services' };
+
+    function el(tag, attrs, children) {
+      var n = document.createElement(tag);
+      Object.keys(attrs || {}).forEach(function (k) {
+        if (k === 'text') n.textContent = attrs[k]; else if (k === 'class') n.className = attrs[k]; else n.setAttribute(k, attrs[k]);
+      });
+      (children || []).forEach(function (c) { if (c) n.appendChild(c); });
+      return n;
     }
+    function safeHttp(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
+    function safeImg(u) { u = String(u || ''); return /^https:\/\//i.test(u) || /^\/api\/v2\?route=public\/logo&/.test(u) ? u : ''; }
+    function link(href, text, cls, download) { var a = el('a', { href: href, text: text, class: 'btn ' + (cls || ''), target: '_blank', rel: 'noopener noreferrer' }); return a; }
+
+    function card(it) {
+      var logo = safeImg(it.logo) || DEFAULT_LOGO[it.kind] || '';
+      var img = logo ? el('img', { src: logo, alt: 'Logo de ' + it.title, loading: 'lazy' }) : null;
+      // Logo introuvable (lien mort) : on retombe sur le logo par défaut du type de fiche.
+      if (img && DEFAULT_LOGO[it.kind]) img.addEventListener('error', function () { if (img.getAttribute('src') !== DEFAULT_LOGO[it.kind]) img.setAttribute('src', DEFAULT_LOGO[it.kind]); });
+      var top = el('div', { class: 'top' }, [img, el('h3', { text: it.title })]);
+      var chips = el('div', { class: 'chips' }, [].concat(it.platform ? [el('span', { class: 'chip', text: it.platform })] : [], it.version ? [el('span', { class: 'chip', text: 'v' + it.version })] : [], (it.tags || []).slice(0, 5).map(function (t) { return el('span', { class: 'chip', text: '#' + t }); })));
+      var acts = [];
+      if (safeHttp(it.url)) acts.push(link(safeHttp(it.url), it.kind === 'game' ? 'Jouer' : 'Voir', 'primary'));
+      if (safeHttp(it.downloadUrl)) acts.push(link(safeHttp(it.downloadUrl), 'Télécharger', it.url ? '' : 'primary'));
+      return el('article', { class: 'card' }, [top, chips.childNodes.length ? chips : null, it.description ? el('p', { text: it.description }) : null, acts.length ? el('div', { class: 'actions' }, acts) : null]);
+    }
+
+    function formBlock(id, title, intro, fields, endpoint, okMsg) {
+      var form = el('form', { id: id, novalidate: '' });
+      fields.forEach(function (f) { form.appendChild(f); });
+      form.appendChild(el('div', { class: 'hp', 'aria-hidden': 'true' }, [el('label', { text: 'Ne pas remplir' }, [el('input', { name: 'website', tabindex: '-1', autocomplete: 'off' })])]));
+      var msg = el('div', { class: 'msg', role: 'status' });
+      var btn = el('button', { class: 'btn primary', type: 'submit', text: 'Envoyer' });
+      form.appendChild(msg); form.appendChild(btn);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var body = {};
+        Array.prototype.forEach.call(form.elements, function (x) { if (x.name) body[x.name] = x.value; });
+        btn.disabled = true; msg.className = 'msg';
+        fetch('/api/v2?route=' + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (r) {
+            if (r.ok) { msg.className = 'msg ok'; msg.textContent = r.j.message || okMsg; form.reset(); }
+            else { msg.className = 'msg err'; msg.textContent = r.j.error || 'Envoi impossible.'; }
+          })
+          .catch(function () { msg.className = 'msg err'; msg.textContent = 'Connexion impossible, réessaie.'; })
+          .then(function () { btn.disabled = false; });
+      });
+      return [el('h2', { text: title, id: id + '-t' }), intro ? el('p', { class: 'about', text: intro }) : null, form];
+    }
+    function field(label, name, tag, extra) {
+      var input = el(tag || 'input', Object.assign({ name: name, maxlength: name === 'message' ? '2000' : '160' }, extra || {}));
+      return el('label', { text: label }, [input]);
+    }
+    function select(label, name, opts) {
+      var s = el('select', { name: name }, opts.map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
+      return el('label', { text: label }, [s]);
+    }
+
+    var bar = document.getElementById('bar');
+    var loginBtn = el('a', { class: 'btn primary', href: '/app', text: 'Se connecter', id: 'login-link' });
+    function renderBar(name, d) {
+      bar.textContent = '';
+      var links = [];
+      if (d && d.enabled) {
+        if ((d.items || []).some(function (i) { return i.kind === 'game'; })) links.push(el('a', { href: '#jeux', text: 'Jeux' }));
+        if ((d.items || []).some(function (i) { return i.kind === 'software'; })) links.push(el('a', { href: '#logiciels', text: 'Logiciels' }));
+        if (d.commissionsOpen) links.push(el('a', { href: '#commande', text: 'Commande' }));
+        if (d.recruiting) links.push(el('a', { href: '#recrutement', text: 'Recrutement' }));
+      }
+      bar.appendChild(el('a', { class: 'brand', href: '/' }, [el('img', { src: '/img/icon-192.png', alt: '' }), el('span', { text: name })]));
+      bar.appendChild(el('div', { class: 'sp' }));
+      if (links.length) bar.appendChild(el('nav', {}, links));
+      bar.appendChild(loginBtn);
+    }
+    renderBar('AstroGames Studio', null);
+    // Déjà connecté ? Le bouton mène directement au portail.
+    fetch('/api/auth?action=me').then(function (r) { return r.json(); }).then(function (m) { if (m && m.authenticated) loginBtn.textContent = 'Ouvrir le portail'; }).catch(function () {});
+
+    function render(d) {
+      root.textContent = '';
+      d = d || { enabled: false, studioName: 'AstroGames Studio' };
+      renderBar(d.studioName || 'AstroGames Studio', d);
+      document.title = (d.studioName || 'AstroGames Studio') + ' — Jeux & logiciels';
+      root.appendChild(el('header', { class: 'hero' }, [
+        el('img', { src: '/img/logo-jeux.png', alt: 'Logo ' + (d.studioName || 'AstroGames Studio') }),
+        el('h1', { text: d.headline || d.studioName || 'AstroGames Studio' }),
+        d.about ? el('p', { class: 'about', style: 'margin:0 auto;', text: d.about }) : null,
+        el('div', { class: 'cta' }, [d.commissionsOpen ? el('a', { class: 'btn primary', href: '#commande', text: 'Demander une commission' }) : null, d.recruiting ? el('a', { class: 'btn', href: '#recrutement', text: 'Rejoindre l’équipe' }) : null])
+      ]));
+      if (!d.enabled) { root.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'Le site arrive bientôt.' }), el('p', { text: 'Tu fais partie de l’équipe ? Utilise « Se connecter » en haut à droite.' })])); return; }
+      var ANCHOR = { game: 'jeux', software: 'logiciels' };
+      ['game', 'software', 'work', 'service'].forEach(function (kind) {
+        var list = (d.items || []).filter(function (i) { return i.kind === kind; });
+        if (!list.length) return;
+        root.appendChild(el('h2', ANCHOR[kind] ? { text: KIND_TITLES[kind], id: ANCHOR[kind] } : { text: KIND_TITLES[kind] }));
+        root.appendChild(el('div', { class: 'grid' }, list.map(card)));
+      });
+      if (d.services) {
+        root.appendChild(el('h2', { text: 'Ce que nous proposons' }));
+        root.appendChild(el('ul', { class: 'services' }, d.services.split('\n').filter(Boolean).map(function (s) { return el('li', { text: s }); })));
+      }
+      if (d.changelog && d.changelog.length) {
+        root.appendChild(el('h2', { text: 'Dernières mises à jour' }));
+        d.changelog.forEach(function (c) {
+          root.appendChild(el('div', { class: 'log' }, [el('strong', { text: (c.game ? c.game + ' ' : '') + (c.version ? 'v' + c.version + ' — ' : '') + c.title }), el('br'), el('small', { text: c.date }), c.notes ? el('p', { class: 'about', text: c.notes }) : null]));
+        });
+      }
+      if (d.commissionsOpen) {
+        var q = formBlock('commande', 'Demander une commission', 'Décris ton projet (script, map, modèle, logiciel…) : je te réponds avec un devis.', [
+          el('div', { class: 'row' }, [field('Ton nom ou pseudo', 'name'), field('Discord ou e-mail', 'contact')]),
+          el('div', { class: 'row' }, [field('Budget approximatif (facultatif)', 'budget', 'input', { type: 'number', min: '0', step: '1' }), select('Monnaie', 'currency', [['ROBUX', 'Robux'], ['EUR', 'Euro'], ['USD', 'Dollar']])]),
+          field('Ton projet', 'message', 'textarea')
+        ], 'public/quote', 'Merci ! Ta demande a bien été envoyée.');
+        q.forEach(function (n) { if (n) root.appendChild(n); });
+      }
+      if (d.recruiting) {
+        var a = formBlock('recrutement', 'Rejoindre l’équipe', 'Tu veux participer à nos projets ? Présente-toi en quelques lignes.', [
+          el('div', { class: 'row' }, [field('Ton nom ou pseudo', 'name'), field('Discord ou Roblox', 'contact')]),
+          el('div', { class: 'row' }, [select('Ton domaine', 'role', [['scripter', 'Scripteur'], ['builder', 'Builder / Map'], ['modeler', 'Modeleur 3D'], ['ui', 'UI / UX'], ['animator', 'Animateur'], ['sound', 'Son / musique'], ['community', 'Communauté'], ['other', 'Autre']]), field('Portfolio (lien, facultatif)', 'url', 'input', { type: 'url', placeholder: 'https://' })]),
+          field('Présentation', 'message', 'textarea')
+        ], 'public/apply', 'Merci ! Ta candidature a bien été envoyée.');
+        a.forEach(function (n) { if (n) root.appendChild(n); });
+      }
+      var contact = [d.contactDiscord ? 'Discord : ' + d.contactDiscord : '', d.contactEmail ? d.contactEmail : ''].filter(Boolean).join(' · ');
+      root.appendChild(el('footer', {}, [document.createTextNode('© ' + new Date().getFullYear() + ' ' + d.studioName + (contact ? ' — ' + contact : '') + ' — '), el('a', { href: '/app', text: 'Espace équipe' })]));
+    }
+
+    fetch('/api/v2?route=public/portfolio').then(function (r) { return r.json(); }).then(render).catch(function () { root.textContent = ''; root.appendChild(el('div', { class: 'empty', text: 'Page momentanément indisponible.' })); });
+  })();
   </script>
 </body>
 </html>

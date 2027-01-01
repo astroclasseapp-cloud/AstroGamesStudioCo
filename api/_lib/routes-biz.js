@@ -28,7 +28,7 @@ module.exports = function register(api) {
     goals: { ROBUX: 0, EUR: 0, USD: 0 },
     discordWebhook: '',
     alerts: { incidents: true, overdue: true, dueSoon: true, payments: true, weekly: true, applications: true, quotes: true },
-    pub: { enabled: false, headline: '', about: '', contactDiscord: '', contactEmail: '', commissionsOpen: true, recruiting: true, showChangelog: false, services: '' }
+    pub: { showcase: true, headline: '', about: '', contactDiscord: '', contactEmail: '', commissionsOpen: true, recruiting: false, showChangelog: false, services: '' }
   };
 
   function getProfile(store) {
@@ -71,7 +71,7 @@ module.exports = function register(api) {
       ['headline', 'contactDiscord', 'contactEmail'].forEach(function (k) { if (p[k] !== undefined) next.pub[k] = sanitizeText(p[k], 160); });
       if (p.about !== undefined) next.pub.about = sanitizeText(p.about, 1500);
       if (p.services !== undefined) next.pub.services = sanitizeText(p.services, 1500);
-      ['enabled', 'commissionsOpen', 'recruiting', 'showChangelog'].forEach(function (k) { next.pub[k] = flag(p[k], next.pub[k]); });
+      ['showcase', 'commissionsOpen', 'recruiting', 'showChangelog'].forEach(function (k) { next.pub[k] = flag(p[k], next.pub[k]); });
     }
     if (b.discordWebhook !== undefined && !/^•+/.test(String(b.discordWebhook))) {
       const url = sanitizeText(b.discordWebhook, 300);
@@ -497,9 +497,10 @@ module.exports = function register(api) {
   function pubSettings(store) { return getProfile(store).pub; }
   function httpsOnly(u) { return /^https:\/\//i.test(String(u || '')) ? String(u) : ''; }
 
-  route('GET', 'public/portfolio', 'Données de la page publique (vide tant que la vitrine n’est pas activée).', function (ctx) {
+  route('GET', 'public/portfolio', 'Données de la page d’accueil publique (le bandeau est toujours renvoyé ; jeux, logiciels et formulaires seulement si la vitrine est affichée).', function (ctx) {
     const pub = pubSettings(ctx.store);
-    if (!pub.enabled) return { enabled: false };
+    const studioName = (ctx.store.settings && ctx.store.settings.studioName) || 'AstroGames Studio';
+    if (!pub.showcase) return { enabled: false, studioName: studioName, headline: pub.headline, about: pub.about, items: [], changelog: [] };
     const items = arr(ctx.store, 'adm_portfolio').filter(function (x) { return x.public; })
       .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0) || (a.createdAt < b.createdAt ? 1 : -1); })
       .map(function (x) {
@@ -508,7 +509,7 @@ module.exports = function register(api) {
       });
     const changelog = pub.showChangelog ? arr(ctx.store, 'adm_changelog').filter(function (x) { return x.public; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 8)
       .map(function (x) { return { title: x.title, game: x.game, version: x.version, date: x.date, kind: x.kind, notes: String(x.notes || '').slice(0, 400) }; }) : [];
-    return { enabled: true, studioName: (ctx.store.settings && ctx.store.settings.studioName) || 'AstroGames Studio', headline: pub.headline, about: pub.about, services: pub.services, contactDiscord: pub.contactDiscord, contactEmail: pub.contactEmail, commissionsOpen: pub.commissionsOpen, recruiting: pub.recruiting, items: items, changelog: changelog };
+    return { enabled: true, studioName: studioName, headline: pub.headline, about: pub.about, services: pub.services, contactDiscord: pub.contactDiscord, contactEmail: pub.contactEmail, commissionsOpen: pub.commissionsOpen, recruiting: pub.recruiting, items: items, changelog: changelog };
   }, { public: true });
 
   route('GET', 'public/logo', 'Logo d’une réalisation (query : id).', function (ctx) {
@@ -546,7 +547,7 @@ module.exports = function register(api) {
 
   route('POST', 'public/quote', 'Formulaire public « Demander une commission » (crée un prospect). Limité à 3 envois par heure et par visiteur.', function (ctx) {
     const pub = pubSettings(ctx.store);
-    if (!pub.enabled || !pub.commissionsOpen) fail(403, 'Les demandes ne sont pas ouvertes pour le moment.');
+    if (!pub.showcase || !pub.commissionsOpen) fail(403, 'Les demandes ne sont pas ouvertes pour le moment.');
     honeypot(ctx);
     const b = ctx.body || {};
     const name = sanitizeText(b.name, 80); if (name.length < 2) fail(400, 'Indique ton nom ou pseudo.');
@@ -568,7 +569,7 @@ module.exports = function register(api) {
 
   route('POST', 'public/apply', 'Formulaire public de candidature (crée une candidature). Limité à 3 envois par heure et par visiteur.', function (ctx) {
     const pub = pubSettings(ctx.store);
-    if (!pub.enabled || !pub.recruiting) fail(403, 'Les candidatures ne sont pas ouvertes pour le moment.');
+    if (!pub.showcase || !pub.recruiting) fail(403, 'Les candidatures ne sont pas ouvertes pour le moment.');
     honeypot(ctx);
     const b = ctx.body || {};
     const name = sanitizeText(b.name, 80); if (name.length < 2) fail(400, 'Indique ton nom ou pseudo.');

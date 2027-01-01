@@ -448,15 +448,15 @@
   V.renderAdmPortfolio = function (el) {
     return V.renderAdmCollection(el, 'adm_portfolio', {
       newLabel: 'Ajouter',
-      headerExtra: '<a class="btn btn-secondary btn-sm" href="/portfolio.html" target="_blank" rel="noopener">' + I('external', 13) + ' Voir la page publique</a>',
+      headerExtra: '<a class="btn btn-secondary btn-sm" href="/" target="_blank" rel="noopener">' + I('external', 13) + ' Voir le site public</a>',
       onMount: function (slot) {
         var html = function (enabled) {
           slot.innerHTML = '<div class="callout ' + (enabled ? 'callout-sage' : 'callout-amber') + ' mb-3" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' + I(enabled ? 'check' : 'eye', 16) +
-            '<div style="flex:1;min-width:220px;">' + (enabled ? '<strong>La vitrine est en ligne.</strong> Seules les fiches cochées « visible » y apparaissent : jeux, logiciels, réalisations et services.' : '<strong>La vitrine est désactivée.</strong> Personne ne voit ces fiches tant que tu ne l’actives pas.') + '</div>' +
+            '<div style="flex:1;min-width:220px;">' + (enabled ? '<strong>La vitrine est affichée sur la page d’accueil du site.</strong> Seules les fiches cochées « visible » y apparaissent : jeux, logiciels, réalisations et services.' : '<strong>La vitrine est masquée.</strong> La page d’accueil n’affiche que le bandeau et le bouton « Se connecter ».') + '</div>' +
             (AG.isOwner() ? '<button class="btn btn-secondary btn-sm" data-go="adm-profile">Réglages de la vitrine</button>' : '') + '</div>';
           A.wireGo(slot);
         };
-        if (AG.isOwner()) getProfile().then(function (p) { html(Boolean(p.pub && p.pub.enabled)); }).catch(function () {});
+        if (AG.isOwner()) getProfile().then(function (p) { html(Boolean(p.pub && p.pub.showcase !== false)); }).catch(function () {});
         else slot.innerHTML = '';
       }
     });
@@ -466,7 +466,7 @@
     return V.renderAdmCollection(el, 'adm_applications', {
       newLabel: 'Ajouter un candidat',
       onMount: function (slot) {
-        slot.innerHTML = '<div class="callout mb-3" style="display:flex;">' + I('userPlus', 16) + '<div>Les candidatures envoyées depuis la <a class="link-inline" href="/portfolio.html" target="_blank" rel="noopener">page publique</a> arrivent ici dans la colonne « Nouvelle ». Glisse les cartes pour faire avancer chaque candidat.</div></div>';
+        slot.innerHTML = '<div class="callout mb-3" style="display:flex;">' + I('userPlus', 16) + '<div>Les candidatures envoyées depuis la <a class="link-inline" href="/" target="_blank" rel="noopener">page d’accueil publique</a> arrivent ici dans la colonne « Nouvelle ». Glisse les cartes pour faire avancer chaque candidat.</div></div>';
       }
     });
   };
