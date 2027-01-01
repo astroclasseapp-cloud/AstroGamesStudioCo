@@ -1,6 +1,6 @@
 // Service worker minimal : rend le portail installable et garde les fichiers statiques disponibles hors ligne.
 // Il ne met JAMAIS l'API en cache (données privées) : tout ce qui est /api/ passe directement par le réseau.
-const CACHE = 'ag-static-v1';
+const CACHE = 'ag-static-v2';
 
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
@@ -18,5 +18,5 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(fetch(req).then(function (res) {
     if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
     return res;
-  }).catch(function () { return caches.match(req).then(function (hit) { return hit || (req.mode === 'navigate' ? caches.match('/index.html') : undefined) || Response.error(); }); }));
+  }).catch(function () { return caches.match(req).then(function (hit) { return hit || (req.mode === 'navigate' ? (caches.match('/app') || caches.match('/')) : undefined) || Response.error(); }); }));
 });
