@@ -20,7 +20,10 @@
     return AG.v2('meta').then(function (r) { META = r; return r; });
   }
 
-  function routeOf(collection) { return String(collection).replace(/_/g, '-'); }
+  function routeOf(collection) {
+    var d = META && META.collections && META.collections[collection];
+    return (d && d.route) || String(collection).replace(/_/g, '-');
+  }
   function collOf(route) { return String(route).replace(/-/g, '_'); }
   function go(route) { if (AG.app && AG.app.navigate) AG.app.navigate(route); }
 
@@ -129,7 +132,9 @@
   AG.adm = {
     loadMeta: loadMeta, routeOf: routeOf, collOf: collOf, go: go, badge: badge, spinner: spinner, errorState: errorState,
     header: header, kpi: kpi, wireGo: wireGo, alive: alive, gauge: gauge, confirmModal: confirmModal, actionTone: actionTone,
-    ymd: ymd, todayStr: todayStr, addDays: addDays, daysLabel: daysLabel, stateTone: stateTone
+    ymd: ymd, todayStr: todayStr, addDays: addDays, daysLabel: daysLabel, stateTone: stateTone,
+    fmtMoney: fmtMoney, openForm: openForm, openFormByName: openFormByName, md: md, safeUrl: safeUrl, safeImg: safeImg, cell: cell, fieldOf: fieldOf, optionOf: optionOf,
+    monthLabel: function (m, long) { return monthLabel(m, long); }, COM: function () { return COM; }
   };
 
   // ==================== TABLEAU DE BORD ADMIN ====================
@@ -305,6 +310,7 @@
 
   function cell(f, it, long) {
     var v = it[f.key];
+    if (f.bar && f.type === 'number') return '<div class="mini-bar" title="' + (v || 0) + ' %"><div style="width:' + Math.max(0, Math.min(100, v || 0)) + '%;"></div></div>';
     switch (f.type) {
       case 'amount': return v ? esc(fmtMoney(v, it.currency)) : '<span class="td-muted">—</span>';
       case 'select': {
@@ -363,14 +369,21 @@
     u.sel = {};
 
     var layout = function () { return u.layout || def.layout; };
+    // Compte « observateur » : lecture seule sur les registres de l'équipe.
+    var ro = def.access === 'team' && AG.state.user && AG.state.user.role === 'viewer';
+    function openItem(it) {
+      if (ro) { AG.toast('Compte en lecture seule : modification impossible.', 'info'); return; }
+      if (opts.openItem) opts.openItem(it, refresh, def); else openForm(def, it, refresh);
+    }
     var statusField = def.statusField ? fieldOf(def, def.statusField) : null;
 
     el.innerHTML =
       header(def.label, subtitleOf(name),
         (name === 'adm_checklists' ? '<button class="btn btn-secondary btn-sm" id="coll-tpl">' + I('sparkles', 13) + ' Depuis un modèle</button>' : '') +
+        (opts.headerExtra || '') +
         '<button class="btn btn-secondary btn-sm" id="coll-csv" title="Exporter en CSV">' + I('download', 13) + ' CSV</button>' +
         '<button class="btn btn-secondary btn-sm" id="coll-json" title="Exporter en JSON">' + I('download', 13) + ' JSON</button>' +
-        '<button class="btn btn-primary btn-sm" id="coll-new">' + I('plus', 14) + ' Nouveau</button>') +
+        (ro ? '' : '<button class="btn btn-primary btn-sm" id="coll-new">' + I('plus', 14) + ' ' + esc(opts.newLabel || 'Nouveau') + '</button>')) +
       '<div id="coll-top"></div>' +
       '<div class="filter-bar">' +
         '<input class="input" id="coll-q" style="max-width:260px;" placeholder="Rechercher…" value="' + esc(u.q) + '" />' +
@@ -383,6 +396,7 @@
     var body = el.querySelector('#coll-body');
     // Permet à une vue (ex. « Mes commissions ») d'afficher une synthèse au-dessus du registre et de la rafraîchir après chaque modification.
     function changed() { if (opts.onChange) { try { opts.onChange(); } catch (_) {} } }
+    if (opts.onHeader) opts.onHeader(el);
     if (opts.onMount) opts.onMount(el.querySelector('#coll-top'));
 
     function filtered() {
@@ -464,8 +478,9 @@
         body.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I(def.icon, 20) + '</div>' +
           '<strong>' + ((u.items || []).length ? 'Aucun résultat pour ce filtre' : 'Ce registre est vide') + '</strong>' +
           '<span>' + esc(emptyHint(name)) + '</span>' +
-          '<button class="btn btn-primary btn-sm" id="empty-new">' + I('plus', 13) + ' Créer : ' + esc(def.singular) + '</button></div></div>';
-        body.querySelector('#empty-new').addEventListener('click', function () { openForm(def, null, refresh); });
+          (ro ? '' : '<button class="btn btn-primary btn-sm" id="empty-new">' + I('plus', 13) + ' Créer : ' + esc(def.singular) + '</button>') + '</div></div>';
+        var en = body.querySelector('#empty-new');
+        if (en) en.addEventListener('click', function () { openItem(null); });
         drawBulk();
         return;
       }
@@ -497,7 +512,7 @@
         b.addEventListener('click', function (e) {
           e.stopPropagation();
           var it = findItem(b.getAttribute('data-edit'));
-          if (it) openForm(def, it, refresh);
+          if (it) openItem(it);
         });
       });
       body.querySelectorAll('[data-del]').forEach(function (b) {
@@ -511,7 +526,7 @@
         tr.addEventListener('click', function (e) {
           if (e.target.closest('input,button,a')) return;
           var it = findItem(tr.getAttribute('data-row'));
-          if (it) openForm(def, it, refresh);
+          if (it) openItem(it);
         });
       });
       body.querySelectorAll('[data-sel]').forEach(function (cb) {
@@ -549,7 +564,7 @@
           } catch (err) { cb.checked = !cb.checked; AG.toast(err.message, 'error'); }
         });
       });
-      if (lay === 'kanban') wireKanban();
+      if (lay === 'kanban' && !ro) wireKanban();
     }
 
     function wireKanban() {
@@ -560,7 +575,7 @@
         c.addEventListener('click', function (e) {
           if (e.target.closest('button')) return;
           var it = findItem(c.getAttribute('data-id'));
-          if (it) openForm(def, it, refresh);
+          if (it) openItem(it);
         });
       });
       body.querySelectorAll('.kanban-col').forEach(function (col) {
@@ -589,7 +604,14 @@
     }
 
     // ----- événements de la barre d'outils
-    el.querySelector('#coll-new').addEventListener('click', function () { openForm(def, null, refresh); });
+    var newBtn = el.querySelector('#coll-new');
+    if (newBtn) newBtn.addEventListener('click', function () { openItem(null); });
+    body.addEventListener('click', function (e) {
+      var rd = e.target.closest('[data-read]');
+      if (!rd) return;
+      var it = findItem(rd.getAttribute('data-read'));
+      if (it) openReader(def, it, function () { openItem(it); }, ro);
+    });
     el.querySelector('#coll-csv').addEventListener('click', function () { AG.v2Download(name + '/export', { format: 'csv' }).catch(function (e) { AG.toast(e.message, 'error'); }); });
     el.querySelector('#coll-json').addEventListener('click', function () { AG.v2Download(name + '/export', { format: 'json' }).catch(function (e) { AG.toast(e.message, 'error'); }); });
     var q = el.querySelector('#coll-q');
@@ -606,13 +628,14 @@
     if (!alive(el, route)) return;
     drawControls();
     draw();
+    if (opts.onReady) opts.onReady({ refresh: refresh, find: findItem, def: def });
   };
 
   // ==================== MES COMMISSIONS (fondateur) ====================
   // Missions de développeur payées par des clients : revenus personnels du fondateur, distincts des
   // commissions de recrutement que le studio verse (onglet « Commissions »). Montants jamais mélangés entre monnaies.
 
-  var COM = { cur: '' };
+  var COM = { cur: '', goals: {} };
 
   function monthLabel(m, long) {
     var d = new Date(m + '-01T12:00:00');
@@ -671,20 +694,59 @@
         }).join('')
       : '<div class="empty-state" style="padding:22px;"><span>Aucun paiement reçu pour l’instant.</span></div>';
 
+    var goal = Number((COM.goals || {})[cur] || 0);
+    var pct = goal ? Math.round(b.thisMonthNet / goal * 100) : 0;
+    var goalHtml = goal
+      ? '<div class="card mb-3"><div class="card-header"><div><div class="card-title">Objectif du mois</div><div class="card-subtitle">' + esc(money(b.thisMonthNet)) + ' encaissés (net) sur ' + esc(money(goal)) + ' visés</div></div>' +
+          '<strong style="font-size:22px;color:' + (pct >= 100 ? 'var(--sage)' : 'var(--accent)') + ';">' + pct + ' %</strong></div>' +
+          '<div class="goal-bar" role="progressbar" aria-valuenow="' + Math.min(pct, 100) + '" aria-valuemin="0" aria-valuemax="100"><div style="width:' + Math.min(pct, 100) + '%;' + (pct >= 100 ? 'background:var(--sage);' : '') + '"></div></div>' +
+          '<div class="card-subtitle" style="margin-top:8px;">' + (pct >= 100 ? 'Objectif atteint, bravo !' : 'Encore ' + esc(money(Math.max(0, goal - b.thisMonthNet))) + ' à encaisser ce mois-ci.') + '</div></div>'
+      : '<div class="callout mb-3" style="display:flex;">' + I('activity', 16) + '<div>Pas d’objectif mensuel pour cette monnaie. <a href="#adm-profile" class="link-inline" data-go="adm-profile">Définis-en un dans « Profil & alertes »</a> pour suivre ta progression ici.</div></div>';
+    var convHtml = cur === 'ROBUX' && (b.toCollect || b.receivedNet || b.thisMonthNet)
+      ? '<div class="card mb-3"><div class="card-header"><div><div class="card-title">Valeur estimée en argent réel</div><div class="card-subtitle">Selon le taux DevEx des Paramètres — simple estimation, jamais additionnée aux autres monnaies.</div></div></div>' +
+          '<div class="grid-3"><div><div class="kpi-label">À encaisser</div><strong>≈ ' + esc(AG.fmtFiat(b.toCollect)) + '</strong></div>' +
+          '<div><div class="kpi-label">Encaissé (net)</div><strong>≈ ' + esc(AG.fmtFiat(b.receivedNet)) + '</strong></div>' +
+          '<div><div class="kpi-label">Ce mois-ci (net)</div><strong>≈ ' + esc(AG.fmtFiat(b.thisMonthNet)) + '</strong></div></div></div>'
+      : '';
+
     slot.innerHTML = tabs +
       '<div class="grid-4 mb-3" id="com-kpis">' +
         kpi('Reste à encaisser', money(b.toCollect), b.toCollectCount + ' mission(s)' + (b.lateCount ? ' · <span style="color:var(--crimson);">' + b.lateCount + ' en retard (' + esc(money(b.lateAmount)) + ')</span>' : ''), 'wallet', b.lateCount ? 'accent' : 'amber') +
         kpi('En cours', money(b.active), b.activeCount + ' mission(s)' + (b.pipelineCount ? ' · pipeline ' + esc(money(b.pipeline)) + ' (' + b.pipelineCount + ' prospect/devis)' : ''), 'tasks', 'blue') +
         kpi('Encaissé (net)', money(b.receivedNet), 'Brut ' + esc(money(b.received)) + (b.deposits ? ' · dont ' + esc(money(b.deposits)) + ' d’acomptes' : ''), 'check', 'sage') +
         kpi('Ce mois-ci (net)', money(b.thisMonthNet), 'Année : ' + esc(money(b.yearNet)) + (b.avgTicket ? ' · panier moyen ' + esc(money(b.avgTicket)) : ''), 'activity', 'accent') +
-      '</div>' +
+      '</div>' + goalHtml + convHtml +
       '<div class="grid-asymmetric mb-4" style="align-items:start;">' +
         '<div class="card"><div class="card-header"><div><div class="card-title">Encaissé par mois</div><div class="card-subtitle">Net après frais, missions soldées sur 12 mois · ' + esc(CUR_LABEL[cur] || cur) + '</div></div></div>' + incomeChart(b.series, cur) + '</div>' +
         '<div class="card"><div class="card-header"><div class="card-title">Meilleurs clients</div></div>' + clients + '</div>' +
       '</div>';
 
+    wireGo(slot);
     slot.querySelectorAll('#com-cur [data-cur]').forEach(function (btn) {
       btn.addEventListener('click', function () { COM.cur = btn.getAttribute('data-cur'); drawCommissionSummary(slot, sum); });
+    });
+  }
+
+  function openAccountingExport() {
+    var y = new Date().getFullYear();
+    var years = [y, y - 1, y - 2, y - 3].map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('');
+    var months = '<option value="">Toute l’année</option>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (m) {
+      var mm = (m < 10 ? '0' : '') + m;
+      return '<option value="' + mm + '">' + monthLabel(y + '-' + mm, true).replace(/ \d+$/, '') + '</option>';
+    }).join('');
+    AG.openModal({
+      title: 'Export comptable des encaissements',
+      bodyHtml: '<p class="page-sub" style="margin-bottom:12px;">CSV des missions soldées (date de paiement, client, facture liée, montant brut, frais, net) avec un total par monnaie — prêt à donner à un comptable ou à ouvrir dans un tableur.</p>' +
+        '<div class="form-row"><div class="field"><label class="field-label">Année</label><select class="select" id="ax-y">' + years + '</select></div>' +
+        '<div class="field"><label class="field-label">Mois</label><select class="select" id="ax-m">' + months + '</select></div></div>' +
+        '<div class="field"><label class="field-label">Monnaie</label><select class="select" id="ax-c"><option value="">Toutes (totaux séparés)</option><option value="EUR">Euro</option><option value="USD">Dollar</option><option value="ROBUX">Robux</option></select></div>',
+      footerHtml: '<button class="btn btn-secondary" data-close-modal>Annuler</button><button class="btn btn-primary" id="ax-go">' + I('download', 14) + ' Télécharger le CSV</button>',
+      onMount: function (modal, close) {
+        modal.querySelector('#ax-go').addEventListener('click', function () {
+          AG.v2Download('adm_commissions/accounting', { year: modal.querySelector('#ax-y').value, month: modal.querySelector('#ax-m').value, currency: modal.querySelector('#ax-c').value })
+            .then(function () { close(); }).catch(function (e) { AG.toast(e.message, 'error'); });
+        });
+      }
     });
   }
 
@@ -695,12 +757,15 @@
     function load() {
       return AG.v2('adm_commissions/summary').then(function (r) {
         last = r.summary;
+        COM.goals = r.goals || {};
         if (slot && alive(el, route)) drawCommissionSummary(slot, last);
       }).catch(function (err) {
         if (slot && alive(el, route)) slot.innerHTML = errorState(err);
       });
     }
     return V.renderAdmCollection(el, 'adm_commissions', {
+      headerExtra: '<button class="btn btn-secondary btn-sm" id="com-acc" title="Exporter les encaissements pour la comptabilité">' + I('download', 13) + ' Export comptable</button>',
+      onHeader: function (root) { root.querySelector('#com-acc').addEventListener('click', openAccountingExport); },
       onMount: function (s) { slot = s; slot.innerHTML = spinner(); load(); },
       onChange: load
     });
@@ -722,12 +787,28 @@
       adm_access: 'Qui a accès à quoi, avec double authentification et revues.',
       adm_incidents: 'Déclarer, analyser et clore les incidents de sécurité ou d’exploitation.',
       adm_risks: 'Probabilité × impact, mesures de réduction et suivi.',
+      adm_clients: 'Fiches de tes clients : contact, canal, notes. Les totaux viennent de tes commissions et factures.',
+      adm_invoices: 'Devis et factures numérotés automatiquement, imprimables en PDF, avec relances.',
+      adm_payouts: 'Calculs de répartition des revenus Robux entre les membres, à conserver après versement.',
+      adm_applications: 'Suivi des candidatures : de « nouvelle » à « acceptée ».',
+      adm_portfolio: 'Jeux, logiciels et réalisations affichés sur la page publique, avec leurs logos.',
+      adm_pipeline: 'De l’idée à la sortie : où en est chaque jeu du studio.',
+      adm_bugs: 'Bugs et tests à corriger, par gravité et par responsable.',
+      adm_changelog: 'Historique des mises à jour de vos jeux et logiciels (peut être publié sur la vitrine).',
+      adm_events: 'Sorties, réunions, congés et échéances de l’équipe.',
+      adm_timelog: 'Heures passées par personne et par projet.',
+      adm_wiki: 'Documentation interne : règles, guides, procédures. Le texte accepte un peu de Markdown.',
+      adm_assets: 'Modèles, sons, images et scripts partagés, avec leur identifiant Roblox.',
       adm_commissions: 'Tes missions de développeur : c’est le client qui te paie. Les commissions de recrutement du studio restent dans « Commissions ».'
     };
     return m[name] || '';
   }
 
   function emptyHint(name) {
+    var d = META && META.collections && META.collections[name];
+    if (d && d.access === 'team') return 'Les éléments créés ici sont visibles par toute l’équipe.';
+    if (name === 'adm_portfolio') return 'Ajoute un jeu ou un logiciel avec son logo, coche « visible » puis active la vitrine dans « Profil & alertes ».';
+    if (name === 'adm_invoices') return 'Crée un devis ou une facture, ou génère-en un depuis une commission.';
     if (name === 'adm_commissions') return 'Ajoute ta première mission : client, montant convenu, acompte et échéance. Tout reste visible par toi seul.';
     return name === 'adm_checklists' ? 'Astuce : créez une checklist à partir d’un modèle prêt à l’emploi.' : 'Les éléments créés ici sont visibles uniquement par les administrateurs.';
   }
@@ -773,9 +854,17 @@
             return '<label class="checkbox-row' + (x.done ? ' chk-done' : '') + '"><input type="checkbox" data-chk="' + esc(it.id) + '" data-idx="' + idx + '" ' + (x.done ? 'checked' : '') + ' /> <span>' + esc(x.text) + '</span></label>';
           }).join('') + '</div>';
       }
+      var thumb = '';
+      if (def.thumb) {
+        // Sans logo propre : logo par défaut du studio (jeux = ASTRO GAMES STUDIO, logiciels = ASTRO STUDIO).
+        var src = safeImg(it[def.thumb]) || (def.name === 'adm_portfolio' ? (it.kind === 'software' ? '/img/logo-logiciels.png' : it.kind === 'game' ? '/img/logo-jeux.png' : '') : '');
+        thumb = src ? '<img class="logo-thumb" src="' + esc(src) + '" alt="" loading="lazy" />'
+          : '<span class="logo-thumb logo-ph" aria-hidden="true">' + esc(String(it[def.titleField] || '?').charAt(0).toUpperCase()) + '</span>';
+      }
       return '<article class="note-card color-' + color + '">' +
         '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">' +
-          '<strong style="font-family:var(--font-serif);font-size:18px;font-weight:500;">' + esc(it[def.titleField]) + '</strong>' +
+          (thumb ? '<div style="display:flex;align-items:center;gap:12px;min-width:0;">' + thumb + '<strong style="font-family:var(--font-serif);font-size:18px;font-weight:500;">' + esc(it[def.titleField]) + '</strong></div>'
+            : '<strong style="font-family:var(--font-serif);font-size:18px;font-weight:500;">' + esc(it[def.titleField]) + '</strong>') +
           ('pinned' in it || def.name === 'adm_notes' ? '<button class="btn-icon" data-pin="' + esc(it.id) + '" title="' + (it.pinned ? 'Désépingler' : 'Épingler') + '" style="' + (it.pinned ? 'color:var(--accent);' : '') + '">' + I('pin', 14) + '</button>' : '') +
         '</div>' +
         (badges.trim() ? '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + badges + '</div>' : '') +
@@ -783,7 +872,8 @@
         checklist +
         (meta ? '<div class="card-meta">' + meta + '</div>' : '') +
         (it.tags && it.tags.length ? '<div style="display:flex;gap:5px;flex-wrap:wrap;">' + it.tags.map(function (t) { return '<span class="badge" style="font-size:10.5px;">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
-        '<div class="note-footer"><span>' + esc(it.createdBy || '') + ' · ' + esc(AG.fmtRelative(it.updatedAt || it.createdAt)) + '</span><span>' + rowActions(it) + '</span></div>' +
+        '<div class="note-footer"><span>' + esc(it.createdBy || '') + ' · ' + esc(AG.fmtRelative(it.updatedAt || it.createdAt)) + '</span><span>' +
+          (def.readView ? '<button class="btn btn-secondary btn-sm" data-read="' + esc(it.id) + '">' + I('eye', 12) + ' Lire</button> ' : '') + rowActions(it) + '</span></div>' +
       '</article>';
     }).join('') + '</div>';
   }
@@ -810,6 +900,92 @@
           '</div>';
         }).join('') + '</div>';
     }).join('') + '</div>';
+  }
+
+  // Image affichable : lien https ou logo hébergé par ce site (jamais javascript: ni data:).
+  function safeImg(u) {
+    var t = String(u || '').trim();
+    return /^https:\/\//i.test(t) || /^\/api\/v2\?route=public\/logo&/.test(t) || /^\/img\/[\w-]+\.png$/.test(t) ? t : '';
+  }
+
+  // Mini-rendu Markdown (titres, gras, italique, code, listes, liens https) : tout est échappé d'abord.
+  function md(text) {
+    function inline(t) {
+      return esc(t)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+        .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+    var out = [], para = [], list = null, code = null;
+    function flushPara() { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } }
+    function flushList() { if (list) { out.push('<' + list.tag + '>' + list.items.map(function (x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</' + list.tag + '>'); list = null; } }
+    String(text || '').replace(/\r/g, '').split('\n').forEach(function (line) {
+      if (/^```/.test(line)) {
+        if (code) { out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); code = null; } else { flushPara(); flushList(); code = []; }
+        return;
+      }
+      if (code) { code.push(line); return; }
+      var h = /^(#{1,3})\s+(.*)$/.exec(line);
+      var ul = /^\s*[-*]\s+(.*)$/.exec(line);
+      var ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (h) { flushPara(); flushList(); out.push('<h' + (h[1].length + 2) + '>' + inline(h[2]) + '</h' + (h[1].length + 2) + '>'); }
+      else if (ul || ol) {
+        flushPara();
+        var tag = ul ? 'ul' : 'ol';
+        if (!list || list.tag !== tag) { flushList(); list = { tag: tag, items: [] }; }
+        list.items.push((ul || ol)[1]);
+      }
+      else if (!line.trim()) { flushPara(); flushList(); }
+      else { flushList(); para.push(line); }
+    });
+    if (code) out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+    flushPara(); flushList();
+    return out.join('');
+  }
+
+  function openReader(def, it, onEdit, readOnly) {
+    AG.openModal({
+      title: it[def.titleField] || def.singular,
+      large: true,
+      bodyHtml: '<div class="md-body">' + (md(it[def.bodyField || 'content']) || '<p class="td-muted">Page vide.</p>') + '</div>',
+      footerHtml: '<button class="btn btn-secondary" data-close-modal>Fermer</button>' + (readOnly ? '' : '<button class="btn btn-primary" id="rd-edit">' + I('edit', 13) + ' Modifier</button>'),
+      onMount: function (modal, close) {
+        var b = modal.querySelector('#rd-edit');
+        if (b) b.addEventListener('click', function () { close(); onEdit(); });
+      }
+    });
+  }
+
+  // Réduit une image choisie à 256 px max et la renvoie en data: URL (PNG, sinon JPEG si trop lourd).
+  function readImage(file) {
+    return new Promise(function (resolve, reject) {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { reject(new Error('Format non pris en charge : utilise PNG, JPG ou WebP.')); return; }
+      if (file.size > 8 * 1024 * 1024) { reject(new Error('Image trop lourde (8 Mo maximum).')); return; }
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error('Lecture du fichier impossible.')); };
+      fr.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('Image illisible.')); };
+        img.onload = function () {
+          var tries = [[256, 'image/png'], [256, 'image/jpeg'], [192, 'image/jpeg'], [128, 'image/jpeg']];
+          for (var i = 0; i < tries.length; i++) {
+            var max = tries[i][0];
+            var k = Math.min(1, max / Math.max(img.width, img.height));
+            var c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+            var ctx = c.getContext('2d');
+            if (tries[i][1] === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); }
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            var url = c.toDataURL(tries[i][1], 0.88);
+            if (url.length <= 150000) { resolve(url); return; }
+          }
+          reject(new Error('Image trop détaillée : choisis un logo plus simple.'));
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
   }
 
   // ----- formulaires
@@ -849,6 +1025,13 @@
         return '<div class="field">' + label + '<input class="input" id="' + id + '" data-key="' + f.key + '" list="dl-people" maxlength="' + (f.max || 80) + '" value="' + esc(v || '') + '" /></div>';
       case 'url':
         return '<div class="field">' + label + '<input class="input" id="' + id + '" data-key="' + f.key + '" placeholder="https://" maxlength="300" value="' + esc(v || '') + '" /></div>';
+      case 'image':
+        return '<div class="field">' + label + '<div class="img-field" data-img="' + f.key + '">' +
+          '<span class="img-prev">' + (safeImg(v) ? '<img src="' + esc(safeImg(v)) + '" alt="" />' : '<span class="td-muted" style="font-size:11px;">Aucun</span>') + '</span>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">' +
+            '<input type="file" class="input" accept="image/png,image/jpeg,image/webp" data-file="' + f.key + '" style="padding:6px;" />' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-img-clear="' + f.key + '">Retirer le logo</button>' +
+          '</div></div></div>';
       case 'checklist':
         return '<div class="field">' + label + '<div class="chk-editor" id="' + id + '" data-key="' + f.key + '">' +
           (v || []).map(chkRow).join('') + '</div><button type="button" class="btn btn-secondary btn-sm" id="chk-add" style="align-self:flex-start;">' + I('plus', 12) + ' Ajouter une ligne</button></div>';
@@ -868,7 +1051,8 @@
 
   function openForm(def, item, done) {
     var isEdit = Boolean(item && item.id);
-    var fields = def.fields.filter(function (f) { return !f.virtual; });
+    var fields = def.fields.filter(function (f) { return !f.virtual && !f.hidden; });
+    var imgState = {};
     var html = '';
     var buf = [];
     var flush = function () {
@@ -877,7 +1061,8 @@
       buf = [];
     };
     fields.forEach(function (f) {
-      var val = isEdit ? item[f.key] : (f.default === 'today' ? todayStr() : f.default);
+      var val = isEdit ? item[f.key] : (item && item[f.key] !== undefined ? item[f.key] : (f.default === 'today' ? todayStr() : f.default));
+      if (f.type === 'image') val = isEdit && item.hasLogoData ? item.logoSrc : '';
       var h = fieldHtml(f, val);
       if (SHORT[f.type]) { buf.push(h); if (buf.length === 2) flush(); } else { flush(); html += h; }
     });
@@ -889,6 +1074,11 @@
       large: true,
       bodyHtml: '<form id="adm-form" novalidate>' + html + people + '<div id="adm-form-err" class="callout callout-amber" style="display:none;"></div></form>',
       footerHtml: (isEdit ? '<button class="btn btn-danger" id="adm-del" style="margin-right:auto;">' + I('trash', 14) + ' Supprimer</button>' : '') +
+        (isEdit && def.name === 'adm_commissions'
+          ? '<button class="btn btn-secondary" id="adm-mk-quote" title="Créer un devis à partir de cette mission">' + I('note', 13) + ' Devis</button>' +
+            '<button class="btn btn-secondary" id="adm-mk-invoice" title="Créer une facture à partir de cette mission">' + I('note', 13) + ' Facture</button>' +
+            (item.balance > 0 ? '<button class="btn btn-secondary" id="adm-mk-remind" title="Préparer un message de relance">' + I('chat', 13) + ' Relance</button>' : '')
+          : '') +
         '<button class="btn btn-secondary" data-close-modal>Annuler</button><button class="btn btn-primary" id="adm-save">' + (isEdit ? 'Enregistrer' : 'Créer') + '</button>',
       onMount: function (modal, close) {
         var form = modal.querySelector('#adm-form');
@@ -908,6 +1098,60 @@
         }
         var first = form.querySelector('input.input,textarea');
         if (first) first.focus();
+        // Logo : fichier réduit dans le navigateur, envoyé seulement s'il a changé.
+        form.querySelectorAll('[data-file]').forEach(function (inp) {
+          var key = inp.getAttribute('data-file');
+          var prev = form.querySelector('[data-img="' + key + '"] .img-prev');
+          inp.addEventListener('change', async function () {
+            if (!inp.files || !inp.files[0]) return;
+            try {
+              var url = await readImage(inp.files[0]);
+              imgState[key] = url;
+              prev.innerHTML = '<img src="' + esc(url) + '" alt="" />';
+            } catch (e) { inp.value = ''; AG.toast(e.message, 'error'); }
+          });
+        });
+        form.querySelectorAll('[data-img-clear]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var key = b.getAttribute('data-img-clear');
+            imgState[key] = '';
+            form.querySelector('[data-img="' + key + '"] .img-prev').innerHTML = '<span class="td-muted" style="font-size:11px;">Aucun</span>';
+            var fi = form.querySelector('[data-file="' + key + '"]'); if (fi) fi.value = '';
+          });
+        });
+        var uidIn = form.querySelector('[data-key="universeId"]');
+        var luIn = form.querySelector('[data-key="logoUrl"]');
+        if (def.name === 'adm_portfolio' && uidIn && luIn) {
+          luIn.closest('.field').insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-secondary btn-sm" id="rbx-icon" style="align-self:flex-start;margin-top:6px;">' + I('gamepad', 13) + ' Récupérer l’icône du jeu Roblox</button>');
+          modal.querySelector('#rbx-icon').addEventListener('click', async function (ev) {
+            var id = uidIn.value.trim();
+            if (!/^\d+$/.test(id)) { AG.toast('Renseigne d’abord l’Universe ID du jeu (chiffres).', 'error'); return; }
+            ev.target.disabled = true;
+            try {
+              var r = await AG.v2('portfolio/roblox-icon', { params: { universeId: id } });
+              luIn.value = r.url;
+              imgState.logoData = '';
+              var pv = form.querySelector('[data-img="logoData"] .img-prev'); if (pv) pv.innerHTML = '<img src="' + esc(r.url) + '" alt="" />';
+              AG.toast('Icône trouvée : elle sera utilisée comme logo (lien) à l’enregistrement.', 'success');
+            } catch (e) { AG.toast(e.message, 'error'); }
+            ev.target.disabled = false;
+          });
+        }
+        if (def.name === 'adm_commissions' && isEdit) {
+          var mk = async function (kind) {
+            try {
+              var r = await AG.v2('adm_invoices/from-commission', { method: 'POST', body: { commissionId: item.id, kind: kind } });
+              close();
+              AG.state.pendingInvoice = r.item.id;
+              AG.toast((kind === 'quote' ? 'Devis ' : 'Facture ') + r.item.number + ' créé(e) en brouillon.', 'success');
+              go('adm-invoices');
+            } catch (e) { AG.toast(e.message, 'error'); }
+          };
+          modal.querySelector('#adm-mk-quote').addEventListener('click', function () { mk('quote'); });
+          modal.querySelector('#adm-mk-invoice').addEventListener('click', function () { mk('invoice'); });
+          var rm = modal.querySelector('#adm-mk-remind');
+          if (rm) rm.addEventListener('click', function () { if (AG.adm.openReminder) AG.adm.openReminder({ client: item.client, title: item.title, amount: item.balance, currency: item.currency, dueDate: item.dueDate, contact: item.contact }); });
+        }
         if (def.name === 'adm_commissions') {
           // Passer une mission à « Payé » pré-remplit la date de paiement (modifiable).
           var stSel = form.querySelector('[data-key="status"]');
@@ -917,6 +1161,7 @@
 
         function collect() {
           var out = {};
+          Object.keys(imgState).forEach(function (k) { out[k] = imgState[k]; });
           fields.forEach(function (f) {
             var n = form.querySelector('[data-key="' + f.key + '"]');
             if (!n) return;

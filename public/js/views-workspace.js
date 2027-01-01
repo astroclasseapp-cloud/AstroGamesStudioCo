@@ -83,10 +83,18 @@
       try {
         var username = document.getElementById('login-username').value.trim();
         var password = pwdInput.value;
+        var codeEl = document.getElementById('login-code');
         var res = await AG.api('/api/auth?action=login', {
           method: 'POST',
-          body: { username: username, password: password }
+          body: { username: username, password: password, code: codeEl ? codeEl.value.trim() : undefined }
         });
+        if (res.needs2fa) {
+          // Double authentification activée sur ce compte : on demande le code avant d'ouvrir la session.
+          AG.askLoginCode(document.getElementById('login-form'));
+          submit.disabled = false;
+          submit.innerHTML = I('lock', 15) + '<span>Se connecter au studio</span>';
+          return;
+        }
         AG.state.authenticated = true;
         AG.state.user = res.user;
         AG.state.settings = res.settings || AG.state.settings;
