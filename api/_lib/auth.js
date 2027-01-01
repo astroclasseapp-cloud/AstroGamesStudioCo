@@ -201,6 +201,7 @@ function sanitizeUserForClient(user) {
     active: user.active !== false,
     isPrimaryOwner: superAdmin,
     isSuperAdmin: superAdmin,
+    twoFactor: Boolean(user.totp && user.totp.enabled),
     createdAt: user.createdAt || null,
     lastLoginAt: user.lastLoginAt || null
   };

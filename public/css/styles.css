@@ -1908,3 +1908,50 @@ details > summary::-webkit-details-marker { display: none; }
     display: none;
   }
 }
+
+/* ===== Suite d'outils : logos, devis & factures, calendrier, paies ===== */
+.logo-thumb { width: 52px; height: 52px; border-radius: 12px; object-fit: contain; background: #000; border: 1px solid var(--border); flex: none; }
+.logo-ph { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--text-muted); background: var(--bg-elevated); }
+.img-field { display: flex; gap: 14px; align-items: center; }
+.img-prev { width: 72px; height: 72px; border-radius: 14px; background: var(--bg-elevated); border: 1px dashed var(--border-strong); display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
+.img-prev img { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.md-body { line-height: 1.65; font-size: 14.5px; }
+.md-body h3, .md-body h4, .md-body h5 { font-family: var(--font-serif); font-weight: 500; margin: 16px 0 6px; }
+.md-body p { margin: 0 0 10px; }
+.md-body ul, .md-body ol { margin: 0 0 10px 20px; }
+.md-body code { background: var(--bg-code); padding: 1px 6px; border-radius: 6px; font-family: var(--font-mono); font-size: 12.5px; }
+.md-body pre { background: var(--bg-code); padding: 12px; border-radius: 10px; overflow-x: auto; margin: 0 0 10px; }
+.md-body pre code { background: none; padding: 0; }
+.goal-bar { height: 12px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.goal-bar > div { height: 100%; background: var(--accent); border-radius: 999px; transition: width 400ms ease; }
+.inv-head, .inv-line { display: grid; grid-template-columns: minmax(0, 1fr) 76px 110px 104px 34px; gap: 8px; align-items: center; }
+.inv-head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: 4px; }
+.inv-line { margin-bottom: 6px; }
+.inv-line-total { text-align: right; font-size: 13px; color: var(--text-secondary); }
+.inv-totals { margin: 4px 0 14px auto; width: min(300px, 100%); }
+.inv-totals > div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 14px; }
+.inv-totals .inv-grand { border-top: 2px solid var(--text); margin-top: 6px; padding-top: 8px; font-size: 17px; }
+.pay-share { display: grid; grid-template-columns: minmax(0, 1fr) 90px 16px 34px; gap: 8px; align-items: center; margin-bottom: 6px; }
+.cal-head, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-head span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding: 4px 6px; }
+.cal-grid { border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.cal-cell { min-height: 96px; padding: 4px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cal-cell:hover { background: var(--bg-hover); }
+.cal-out { background: var(--bg-elevated); opacity: .55; }
+.cal-today .cal-num { background: var(--accent); color: var(--text-on-accent); border-radius: 999px; }
+.cal-num { font-size: 12px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+.cal-ev { border: 0; text-align: left; font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--bg-active); color: var(--text); }
+.cal-ev.cal-blue { background: var(--blue-soft); color: var(--blue); }
+.cal-ev.cal-sage { background: var(--sage-soft); color: var(--sage); }
+.cal-ev.cal-amber { background: var(--amber-soft); color: var(--amber); }
+.cal-ev.cal-crimson { background: var(--crimson-soft); color: var(--crimson); }
+.cal-ev.cal-accent { background: var(--accent-soft); color: var(--accent); }
+.cal-more { font-size: 10.5px; color: var(--text-muted); padding-left: 4px; }
+@media (max-width: 760px) {
+  .inv-head { display: none; }
+  .inv-line { grid-template-columns: 1fr 1fr 1fr 34px; }
+  .inv-line > :first-child { grid-column: 1 / -1; }
+  .inv-line-total { display: none; }
+  .cal-cell { min-height: 64px; }
+  .cal-ev { font-size: 0; padding: 0; width: 100%; height: 6px; }
+}

@@ -254,7 +254,12 @@ const DEADLINE_SOURCES = [
   ['adm_notes', 'reviewDate', 'Note à relire', function () { return true; }, 'title'],
   ['adm_policies', 'reviewDate', 'Politique à réviser', function (i) { return i.status !== 'archived'; }, 'title'],
   ['adm_budget', 'date', 'Dépense prévue', function (i) { return i.status === 'planned'; }, 'title'],
-  ['adm_commissions', 'dueDate', 'Commission', function (i) { return i.status === 'doing' || i.status === 'delivered'; }, 'title']
+  ['adm_commissions', 'dueDate', 'Commission', function (i) { return i.status === 'doing' || i.status === 'delivered'; }, 'title'],
+  ['adm_invoices', 'dueDate', 'Facture à encaisser', function (i) { return i.kind === 'invoice' && i.status === 'sent'; }, 'number'],
+  ['adm_applications', 'nextStep', 'Candidature', function (i) { return ['accepted', 'rejected'].indexOf(i.status) === -1; }, 'name'],
+  ['adm_pipeline', 'targetDate', 'Sortie de jeu', function (i) { return i.stage !== 'live' && i.stage !== 'paused'; }, 'title'],
+  ['adm_bugs', 'dueDate', 'Bug à corriger', function (i) { return ['fixed', 'verified', 'wontfix'].indexOf(i.status) === -1; }, 'title'],
+  ['adm_events', 'date', 'Calendrier', function (i) { return i.date >= today() && i.kind !== 'leave'; }, 'title']
 ];
 
 function deadlines(store, opts) {
@@ -343,8 +348,8 @@ function notifications(store, ctx) {
     if (c.status === 'fail') items.push({ level: 'critical', title: c.title, detail: c.detail, route: c.route || 'sec-center' });
   });
   deadlines(store, { to: new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10), owner: Boolean(ctx && ctx.owner) }).forEach(function (d) {
-    if (d.state === 'overdue') items.push({ level: 'warn', title: d.kind + ' en retard', detail: d.title + ' (' + d.date + ')', route: d.collection.replace('_', '-') });
-    else if (d.state === 'today' || d.state === 'soon') items.push({ level: 'info', title: d.kind + (d.daysLeft === 0 ? ' aujourd’hui' : ' dans ' + d.daysLeft + ' j'), detail: d.title, route: d.collection.replace('_', '-') });
+    if (d.state === 'overdue') items.push({ level: 'warn', title: d.kind + ' en retard', detail: d.title + ' (' + d.date + ')', route: COLLECTIONS[d.collection].route });
+    else if (d.state === 'today' || d.state === 'soon') items.push({ level: 'info', title: d.kind + (d.daysLeft === 0 ? ' aujourd’hui' : ' dans ' + d.daysLeft + ' j'), detail: d.title, route: COLLECTIONS[d.collection].route });
   });
   const rank = { critical: 0, warn: 1, info: 2 };
   items.sort(function (a, b) { return rank[a.level] - rank[b.level]; });

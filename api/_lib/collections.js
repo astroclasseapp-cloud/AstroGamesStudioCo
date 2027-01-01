@@ -9,7 +9,8 @@ const PRIORITY = [['low', 'Basse', ''], ['normal', 'Normale', 'blue'], ['high', 
 const SEVERITY = [['low', 'Faible', 'sage'], ['medium', 'Moyenne', 'amber'], ['high', 'Élevée', 'crimson'], ['critical', 'Critique', 'crimson']];
 
 function today() { return new Date().toISOString().slice(0, 10); }
-function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+// Arrondi au centime robuste aux erreurs de virgule flottante (2,5 × 19,99 = 49,975 → 49,98).
+function round2(n) { const v = Number(n) || 0; return Math.round(Number((v * 100).toPrecision(12))) / 100; }
 function daysBetween(fromIso, toIso) {
   const a = Date.parse(fromIso + 'T00:00:00Z');
   const b = Date.parse(toIso + 'T00:00:00Z');
@@ -273,8 +274,272 @@ const COLLECTIONS = {
       { key: 'score', type: 'score', label: 'Score', virtual: true }
     ],
     compute: function (it) { return { score: Math.round(Number(it.likelihood || 0) * Number(it.impact || 0)) }; }
+  },
+
+  // ---------------- Fondateur : clients, devis & factures, calculs de paie ----------------
+  adm_clients: {
+    label: 'Clients', singular: 'Client', icon: 'users', prefix: 'cli', layout: 'table', access: 'owner',
+    titleField: 'name', statusField: 'status', columns: ['name', 'status', 'channel', 'contact', 'tags'],
+    search: ['name', 'contact', 'email', 'channel', 'notes', 'tags'],
+    fields: [
+      { key: 'name', type: 'text', label: 'Nom du client', required: true, max: 120 },
+      { key: 'status', type: 'select', label: 'Statut', default: 'active', options: [['active', 'Actif', 'sage'], ['vip', 'Fidèle / VIP', 'accent'], ['dormant', 'Inactif', ''], ['risky', 'Mauvais payeur', 'crimson']] },
+      { key: 'channel', type: 'text', label: 'Canal (Discord, Roblox…)', max: 60 },
+      { key: 'contact', type: 'text', label: 'Contact (pseudo, @)', max: 160 },
+      { key: 'email', type: 'text', label: 'E-mail', max: 160 },
+      { key: 'address', type: 'textarea', label: 'Adresse de facturation', max: 400 },
+      { key: 'url', type: 'url', label: 'Profil / site' },
+      { key: 'notes', type: 'textarea', label: 'Notes privées', max: 3000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' }
+    ]
+  },
+  adm_invoices: {
+    label: 'Devis & factures', singular: 'Document', icon: 'note', prefix: 'inv', layout: 'table', access: 'owner',
+    titleField: 'number', statusField: 'status',
+    columns: ['number', 'kind', 'client', 'status', 'issueDate', 'dueDate', 'total'],
+    search: ['number', 'client', 'notes'],
+    fields: [
+      { key: 'kind', type: 'select', label: 'Type', default: 'invoice', options: [['invoice', 'Facture', 'blue'], ['quote', 'Devis', 'amber']] },
+      { key: 'number', type: 'text', label: 'Numéro', max: 40, hint: 'Laisse vide : F-2026-001 (facture) ou D-2026-001 (devis) est attribué automatiquement.' },
+      { key: 'client', type: 'text', label: 'Client', required: true, max: 120 },
+      { key: 'clientAddress', type: 'textarea', label: 'Adresse du client', max: 400 },
+      { key: 'status', type: 'select', label: 'Statut', default: 'draft', options: [['draft', 'Brouillon', ''], ['sent', 'Envoyé', 'blue'], ['accepted', 'Devis accepté', 'accent'], ['paid', 'Payée', 'sage'], ['refused', 'Devis refusé', 'crimson'], ['cancelled', 'Annulé', 'crimson']] },
+      { key: 'currency', type: 'select', label: 'Monnaie', default: 'EUR', options: [['EUR', 'Euro (€)', 'blue'], ['USD', 'Dollar ($)', 'sage'], ['ROBUX', 'Robux (R$)', 'accent']] },
+      { key: 'issueDate', type: 'date', label: 'Date d’émission', default: 'today' },
+      { key: 'dueDate', type: 'date', label: 'Échéance de paiement' },
+      { key: 'paidDate', type: 'date', label: 'Payée le' },
+      { key: 'lines', type: 'lines', label: 'Lignes', hidden: true },
+      { key: 'taxRate', type: 'number', label: 'TVA / taxe (%)', min: 0, max: 100, default: 0 },
+      { key: 'notes', type: 'textarea', label: 'Notes et mentions', max: 2000 },
+      { key: 'commissionId', type: 'text', label: 'Commission liée', max: 60, hidden: true },
+      { key: 'remindersCount', type: 'number', label: 'Relances envoyées', min: 0, max: 99, default: 0, hidden: true },
+      { key: 'lastReminderAt', type: 'date', label: 'Dernière relance', hidden: true },
+      { key: 'subtotal', type: 'amount', label: 'Sous-total', virtual: true },
+      { key: 'taxAmount', type: 'amount', label: 'Taxe', virtual: true },
+      { key: 'total', type: 'amount', label: 'Total', virtual: true }
+    ],
+    compute: function (it) {
+      const lines = Array.isArray(it.lines) ? it.lines : [];
+      const subtotal = round2(lines.reduce(function (sum, l) { return sum + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0); }, 0));
+      const taxAmount = round2(subtotal * (Number(it.taxRate) || 0) / 100);
+      return {
+        subtotal: subtotal, taxAmount: taxAmount, total: round2(subtotal + taxAmount),
+        isLate: Boolean(it.kind === 'invoice' && it.status === 'sent' && it.dueDate && it.dueDate < today())
+      };
+    },
+    overdue: function (it) { return it.kind === 'invoice' && it.status === 'sent' && Boolean(it.dueDate) && it.dueDate < today(); },
+    beforeSave: function (store, values, existing) {
+      const list = Array.isArray(store.adm_invoices) ? store.adm_invoices : [];
+      const kind = values.kind || (existing && existing.kind) || 'invoice';
+      let number = values.number !== undefined ? values.number : (existing ? existing.number : '');
+      if (!number) {
+        const prefix = (kind === 'quote' ? 'D' : 'F') + '-' + today().slice(0, 4) + '-';
+        let max = 0;
+        list.forEach(function (x) {
+          if (x.number && x.number.indexOf(prefix) === 0) max = Math.max(max, parseInt(x.number.slice(prefix.length), 10) || 0);
+        });
+        number = prefix + String(max + 1).padStart(3, '0');
+      }
+      const clash = list.some(function (x) { return x.number === number && x.kind === kind && (!existing || x.id !== existing.id); });
+      if (clash) return 'Ce numéro existe déjà : ' + number + '.';
+      values.number = number;
+      return null;
+    }
+  },
+  adm_payouts: {
+    label: 'Calculs de paie', singular: 'Calcul de paie', icon: 'wallet', prefix: 'pay', layout: 'table', access: 'owner',
+    titleField: 'title', statusField: 'status', columns: ['title', 'status', 'periodFrom', 'periodTo', 'netRobux', 'studioPct'],
+    search: ['title', 'notes'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Période / libellé', required: true, max: 120 },
+      { key: 'status', type: 'select', label: 'Statut', default: 'draft', options: [['draft', 'Brouillon', ''], ['validated', 'Validé', 'blue'], ['paid', 'Versé', 'sage']] },
+      { key: 'periodFrom', type: 'date', label: 'Du' },
+      { key: 'periodTo', type: 'date', label: 'Au' },
+      { key: 'netRobux', type: 'money', label: 'Net à répartir (R$)' },
+      { key: 'studioPct', type: 'number', label: 'Part du studio (%)', min: 0, max: 100, default: 0 },
+      { key: 'notes', type: 'textarea', label: 'Notes', max: 2000 },
+      { key: 'shares', type: 'json', label: 'Répartition', hidden: true }
+    ]
+  },
+
+  // ---------------- Administrateurs : candidatures et vitrine ----------------
+  adm_applications: {
+    label: 'Candidatures', singular: 'Candidature', icon: 'userPlus', prefix: 'app', layout: 'kanban',
+    titleField: 'name', statusField: 'status', columns: ['name', 'role', 'status', 'rating', 'source', 'createdAt'],
+    kanbanBadges: ['role'], kanbanMeta: ['contact', 'rating'],
+    search: ['name', 'contact', 'experience', 'notes'],
+    fields: [
+      { key: 'name', type: 'text', label: 'Candidat', required: true, max: 120 },
+      { key: 'role', type: 'select', label: 'Poste visé', default: 'scripter', options: [['scripter', 'Scripteur', 'blue'], ['builder', 'Builder / Map', 'sage'], ['modeler', 'Modeleur 3D', 'amber'], ['ui', 'UI / UX', 'accent'], ['animator', 'Animateur', 'crimson'], ['sound', 'Son / musique', ''], ['community', 'Communauté', ''], ['other', 'Autre', '']] },
+      { key: 'status', type: 'select', label: 'Statut', default: 'new', options: [['new', 'Nouveau', 'accent'], ['review', 'À l’étude', 'blue'], ['interview', 'Entretien', 'amber'], ['test', 'Test technique', 'amber'], ['accepted', 'Accepté', 'sage'], ['rejected', 'Refusé', 'crimson']] },
+      { key: 'rating', type: 'number', label: 'Note (0 à 5)', min: 0, max: 5, default: 0 },
+      { key: 'contact', type: 'text', label: 'Contact (Discord, Roblox)', max: 160 },
+      { key: 'url', type: 'url', label: 'Portfolio' },
+      { key: 'source', type: 'select', label: 'Origine', default: 'site', options: [['site', 'Formulaire du site', 'accent'], ['discord', 'Discord', 'blue'], ['referral', 'Recommandation', 'sage'], ['other', 'Autre', '']] },
+      { key: 'interviewer', type: 'person', label: 'Évalué par' },
+      { key: 'nextStep', type: 'date', label: 'Prochaine étape le' },
+      { key: 'experience', type: 'textarea', label: 'Message / expérience', max: 3000 },
+      { key: 'notes', type: 'textarea', label: 'Notes internes', max: 3000 }
+    ],
+    overdue: function (it) { return ['accepted', 'rejected'].indexOf(it.status) === -1 && Boolean(it.nextStep) && it.nextStep < today(); }
+  },
+  adm_portfolio: {
+    label: 'Vitrine publique', singular: 'Réalisation', icon: 'sparkles', prefix: 'por', layout: 'cards', thumb: 'logoSrc',
+    titleField: 'title', bodyField: 'description', badgeFields: ['kind', 'public'], metaFields: ['platform', 'version'],
+    search: ['title', 'description', 'tags', 'platform'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Nom', required: true, max: 120 },
+      { key: 'kind', type: 'select', label: 'Type', default: 'game', options: [['game', 'Jeu', 'accent'], ['software', 'Logiciel / outil', 'blue'], ['work', 'Réalisation', 'sage'], ['service', 'Service proposé', 'amber']] },
+      { key: 'public', type: 'bool', label: 'Visible sur la page publique' },
+      { key: 'order', type: 'number', label: 'Ordre d’affichage', min: 0, max: 999, default: 100 },
+      { key: 'logoData', type: 'image', label: 'Logo (fichier)', hint: 'PNG, JPG ou WebP : il est réduit automatiquement (256 px).', hidden: false },
+      { key: 'logoUrl', type: 'url', label: 'ou logo par lien (https)' },
+      { key: 'universeId', type: 'text', label: 'Universe ID Roblox (pour récupérer l’icône du jeu)', max: 20 },
+      { key: 'platform', type: 'text', label: 'Plateforme (Roblox, Windows, Linux, Web…)', max: 60 },
+      { key: 'version', type: 'text', label: 'Version', max: 30 },
+      { key: 'url', type: 'url', label: 'Lien principal (jeu, page, démo)' },
+      { key: 'downloadUrl', type: 'url', label: 'Lien de téléchargement (logiciel)' },
+      { key: 'imageUrl', type: 'url', label: 'Image de bannière (lien https)' },
+      { key: 'description', type: 'textarea', label: 'Description', max: 1200 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' },
+      { key: 'logoSrc', type: 'text', label: 'Aperçu', virtual: true }
+    ],
+    compute: function (it) {
+      return {
+        logoSrc: it.logoData ? '/api/v2?route=public/logo&id=' + encodeURIComponent(it.id || '') + '&v=' + encodeURIComponent(String(it.updatedAt || '').replace(/\D/g, '')) : (it.logoUrl || ''),
+        hasLogoData: Boolean(it.logoData),
+        logoData: undefined
+      };
+    }
+  },
+
+  // ---------------- Équipe (tous les comptes connectés ; l'observateur lit seulement) ----------------
+  adm_pipeline: {
+    label: 'Pipeline de jeux', singular: 'Projet', icon: 'kanban', prefix: 'pip', layout: 'kanban', access: 'team',
+    titleField: 'title', statusField: 'stage', columns: ['title', 'stage', 'priority', 'lead', 'progress', 'targetDate'],
+    kanbanBadges: ['priority'], kanbanMeta: ['lead', 'targetDate'],
+    search: ['title', 'description', 'lead', 'genre', 'notes', 'tags'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Projet / jeu', required: true, max: 120 },
+      { key: 'stage', type: 'select', label: 'Étape', default: 'idea', options: [['idea', 'Idée', ''], ['proto', 'Prototype', 'blue'], ['alpha', 'Alpha', 'amber'], ['beta', 'Bêta', 'accent'], ['live', 'En ligne', 'sage'], ['paused', 'En pause', 'crimson']] },
+      { key: 'priority', type: 'select', label: 'Priorité', default: 'normal', options: PRIORITY },
+      { key: 'lead', type: 'person', label: 'Responsable' },
+      { key: 'genre', type: 'text', label: 'Genre', max: 60 },
+      { key: 'progress', type: 'number', label: 'Avancement (%)', min: 0, max: 100, default: 0, bar: true },
+      { key: 'targetDate', type: 'date', label: 'Sortie visée' },
+      { key: 'universeId', type: 'text', label: 'Universe ID Roblox', max: 20 },
+      { key: 'url', type: 'url', label: 'Lien (jeu, doc)' },
+      { key: 'description', type: 'textarea', label: 'Description', max: 3000 },
+      { key: 'notes', type: 'textarea', label: 'Notes', max: 3000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' }
+    ],
+    overdue: function (it) { return it.stage !== 'live' && it.stage !== 'paused' && Boolean(it.targetDate) && it.targetDate < today(); }
+  },
+  adm_bugs: {
+    label: 'Bugs & tests', singular: 'Bug', icon: 'alert', prefix: 'bug', layout: 'kanban', access: 'team',
+    titleField: 'title', statusField: 'status', columns: ['title', 'game', 'severity', 'status', 'assignee', 'dueDate'],
+    kanbanBadges: ['severity'], kanbanMeta: ['assignee', 'game'],
+    search: ['title', 'game', 'description', 'steps', 'reporter', 'assignee', 'tags'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Bug', required: true, max: 160 },
+      { key: 'game', type: 'text', label: 'Jeu / projet', max: 80 },
+      { key: 'severity', type: 'select', label: 'Gravité', default: 'medium', options: SEVERITY },
+      { key: 'status', type: 'select', label: 'Statut', default: 'open', options: [['open', 'Ouvert', 'crimson'], ['investigating', 'En analyse', 'amber'], ['fixing', 'En correction', 'blue'], ['fixed', 'Corrigé', 'accent'], ['verified', 'Vérifié', 'sage'], ['wontfix', 'Ne sera pas corrigé', '']] },
+      { key: 'reporter', type: 'person', label: 'Signalé par' },
+      { key: 'assignee', type: 'person', label: 'Assigné à' },
+      { key: 'version', type: 'text', label: 'Version', max: 30 },
+      { key: 'dueDate', type: 'date', label: 'À corriger avant le' },
+      { key: 'steps', type: 'textarea', label: 'Comment le reproduire', max: 3000 },
+      { key: 'description', type: 'textarea', label: 'Comportement constaté / attendu', max: 3000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' }
+    ],
+    overdue: function (it) { return ['fixed', 'verified', 'wontfix'].indexOf(it.status) === -1 && Boolean(it.dueDate) && it.dueDate < today(); }
+  },
+  adm_changelog: {
+    label: 'Journal des mises à jour', singular: 'Mise à jour', icon: 'sparkles', prefix: 'chg', layout: 'cards', access: 'team',
+    titleField: 'title', bodyField: 'notes', badgeFields: ['kind'], metaFields: ['game', 'version', 'date'],
+    search: ['title', 'game', 'version', 'notes'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Titre', required: true, max: 140 },
+      { key: 'game', type: 'text', label: 'Jeu', max: 80 },
+      { key: 'version', type: 'text', label: 'Version', max: 30 },
+      { key: 'date', type: 'date', label: 'Date', default: 'today' },
+      { key: 'kind', type: 'select', label: 'Type', default: 'feature', options: [['feature', 'Nouveauté', 'sage'], ['fix', 'Correctif', 'blue'], ['balance', 'Équilibrage', 'amber'], ['content', 'Contenu', 'accent'], ['event', 'Événement', 'crimson'], ['announce', 'Annonce', '']] },
+      { key: 'public', type: 'bool', label: 'Visible sur la vitrine publique' },
+      { key: 'notes', type: 'textarea', label: 'Détails', max: 6000 }
+    ]
+  },
+  adm_events: {
+    label: 'Calendrier d’équipe', singular: 'Événement', icon: 'calendar', prefix: 'evt', layout: 'table', access: 'team',
+    titleField: 'title', statusField: 'kind', columns: ['title', 'kind', 'date', 'endDate', 'person'],
+    search: ['title', 'person', 'notes'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Titre', required: true, max: 140 },
+      { key: 'kind', type: 'select', label: 'Type', default: 'meeting', options: [['release', 'Sortie', 'accent'], ['meeting', 'Réunion', 'blue'], ['leave', 'Congé / absence', 'amber'], ['deadline', 'Échéance', 'crimson'], ['event', 'Événement', 'sage'], ['other', 'Autre', '']] },
+      { key: 'date', type: 'date', label: 'Début', default: 'today', required: true },
+      { key: 'endDate', type: 'date', label: 'Fin (facultatif)' },
+      { key: 'person', type: 'person', label: 'Personne concernée' },
+      { key: 'notes', type: 'textarea', label: 'Détails', max: 2000 }
+    ]
+  },
+  adm_timelog: {
+    label: 'Temps passé', singular: 'Entrée de temps', icon: 'clock', prefix: 'tim', layout: 'table', access: 'team',
+    titleField: 'project', columns: ['date', 'person', 'project', 'task', 'hours', 'billable'],
+    search: ['project', 'task', 'person', 'notes'],
+    fields: [
+      { key: 'date', type: 'date', label: 'Date', default: 'today' },
+      { key: 'person', type: 'person', label: 'Qui' },
+      { key: 'project', type: 'text', label: 'Jeu / projet', required: true, max: 120 },
+      { key: 'task', type: 'text', label: 'Tâche', max: 160 },
+      { key: 'hours', type: 'number', label: 'Heures', min: 0.1, max: 24, default: 1, step: 0.25 },
+      { key: 'billable', type: 'bool', label: 'Facturable' },
+      { key: 'notes', type: 'textarea', label: 'Notes', max: 1000 }
+    ]
+  },
+  adm_wiki: {
+    label: 'Wiki du studio', singular: 'Page', icon: 'note', prefix: 'wik', layout: 'cards', access: 'team', readView: true,
+    titleField: 'title', bodyField: 'content', badgeFields: ['category'], metaFields: [],
+    search: ['title', 'content', 'tags'],
+    fields: [
+      { key: 'title', type: 'text', label: 'Titre', required: true, max: 140 },
+      { key: 'category', type: 'select', label: 'Catégorie', default: 'guide', options: [['guide', 'Guide', 'blue'], ['process', 'Procédure', 'sage'], ['tech', 'Technique', 'accent'], ['lore', 'Univers / lore', 'amber'], ['onboarding', 'Accueil', 'crimson'], ['other', 'Autre', '']] },
+      { key: 'pinned', type: 'bool', label: 'Épinglée' },
+      { key: 'content', type: 'textarea', label: 'Contenu (titres #, listes -, **gras**, liens [texte](https://…))', max: 20000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' }
+    ]
+  },
+  adm_assets: {
+    label: 'Bibliothèque d’assets', singular: 'Asset', icon: 'box', prefix: 'ast', layout: 'table', access: 'team',
+    titleField: 'name', columns: ['name', 'kind', 'version', 'owner', 'url'],
+    search: ['name', 'robloxId', 'notes', 'tags', 'owner'],
+    fields: [
+      { key: 'name', type: 'text', label: 'Nom', required: true, max: 140 },
+      { key: 'kind', type: 'select', label: 'Type', default: 'model', options: [['model', 'Modèle 3D', 'blue'], ['script', 'Script / module', 'accent'], ['ui', 'Interface', 'sage'], ['sound', 'Son / musique', 'amber'], ['image', 'Image / texture', 'crimson'], ['plugin', 'Plugin', ''], ['other', 'Autre', '']] },
+      { key: 'version', type: 'text', label: 'Version', max: 30 },
+      { key: 'owner', type: 'person', label: 'Créateur / responsable' },
+      { key: 'robloxId', type: 'text', label: 'ID d’asset Roblox', max: 20 },
+      { key: 'url', type: 'url', label: 'Lien (Roblox, Drive…)' },
+      { key: 'notes', type: 'textarea', label: 'Notes et licence', max: 2000 },
+      { key: 'tags', type: 'tags', label: 'Étiquettes' }
+    ]
   }
 };
+
+// Niveaux d'accès : « team » = tous les comptes connectés (observateur : lecture seule), « admin » (par défaut) =
+// fondateur et administrateurs, « owner » = fondateur uniquement.
+Object.keys(COLLECTIONS).forEach(function (n) {
+  const d = COLLECTIONS[n];
+  d.access = d.access || (d.ownerOnly ? 'owner' : 'admin');
+  d.ownerOnly = d.access === 'owner';
+});
+const ACCESS_RANK = { team: 0, admin: 1, owner: 2 };
+// Page de l'interface qui affiche chaque registre (par défaut adm_xxx → adm-xxx).
+const ROUTE_OF = {
+  adm_commissions: 'adm-commissions', adm_clients: 'adm-clients', adm_invoices: 'adm-invoices', adm_payouts: 'adm-payouts',
+  adm_applications: 'adm-applications', adm_portfolio: 'adm-portfolio', adm_pipeline: 'st-pipeline', adm_bugs: 'st-bugs',
+  adm_changelog: 'st-changelog', adm_events: 'st-calendar', adm_timelog: 'st-time', adm_wiki: 'st-wiki', adm_assets: 'st-assets'
+};
+Object.keys(COLLECTIONS).forEach(function (n) { COLLECTIONS[n].route = ROUTE_OF[n] || n.replace(/_/g, '-'); });
 
 // Modèles de checklists prêts à l'emploi (POST adm_checklists/from-template).
 const CHECKLIST_TEMPLATES = {
@@ -342,6 +607,28 @@ function coerce(f, raw) {
       const n = Number(raw);
       return Number.isFinite(n) ? Math.min(1e9, Math.max(0, round2(n))) : 0;
     }
+    case 'lines': {
+      if (!Array.isArray(raw)) return [];
+      return raw.slice(0, 60).map(function (l) {
+        const qty = Number(l && l.qty);
+        const price = Number(l && l.unitPrice);
+        return {
+          description: sanitizeText(l && l.description, 200),
+          qty: Number.isFinite(qty) ? Math.min(1e6, Math.max(0, round2(qty))) : 1,
+          unitPrice: Number.isFinite(price) ? Math.min(1e9, Math.max(0, round2(price))) : 0
+        };
+      }).filter(function (l) { return l.description || l.unitPrice; });
+    }
+    case 'image': {
+      const v = String(raw || '');
+      return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= 160000 ? v : '';
+    }
+    case 'json': {
+      try {
+        const txt = JSON.stringify(raw === undefined ? null : raw);
+        return txt && txt.length <= 20000 ? JSON.parse(txt) : null;
+      } catch (_) { return null; }
+    }
     case 'date': {
       const s = String(raw || '').slice(0, 10);
       return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
@@ -358,8 +645,9 @@ function defaultFor(f) {
   if (f.default !== undefined) return f.default;
   switch (f.type) {
     case 'bool': return false;
-    case 'number': case 'money': case 'amount': return 0;
-    case 'tags': case 'checklist': return [];
+    case 'number': case 'money': case 'amount': return f.default !== undefined ? f.default : 0;
+    case 'tags': case 'checklist': case 'lines': return [];
+    case 'image': return '';
     case 'select': return f.options[0][0];
     default: return '';
   }
@@ -387,21 +675,25 @@ function withVirtuals(def, item) {
   return def.compute ? Object.assign({}, item, def.compute(item)) : item;
 }
 
-// Registres visibles pour un utilisateur : ceux marqués ownerOnly sont réservés au fondateur.
-function visibleNames(isOwner) {
-  return Object.keys(COLLECTIONS).filter(function (n) { return isOwner || !COLLECTIONS[n].ownerOnly; });
+// Niveau d'un utilisateur : 'owner' (fondateur), 'admin' ou 'team'. Les anciens appels passent un booléen (true = fondateur).
+function levelName(level) { return level === true ? 'owner' : (level === false || !level) ? 'admin' : level; }
+function canAccess(def, level) { return ACCESS_RANK[levelName(level)] >= ACCESS_RANK[def.access || 'admin']; }
+
+// Registres visibles pour un niveau d'accès.
+function visibleNames(level) {
+  return Object.keys(COLLECTIONS).filter(function (n) { return canAccess(COLLECTIONS[n], level); });
 }
 
 // Description sérialisable (sans fonctions) envoyée à l'interface.
-function publicMeta(isOwner) {
+function publicMeta(level) {
   const out = {};
-  visibleNames(isOwner).forEach(function (name) {
+  visibleNames(level).forEach(function (name) {
     const d = COLLECTIONS[name];
     out[name] = {
-      name: name, label: d.label, singular: d.singular, icon: d.icon, layout: d.layout, ownerOnly: Boolean(d.ownerOnly),
+      name: name, label: d.label, singular: d.singular, icon: d.icon, layout: d.layout, ownerOnly: Boolean(d.ownerOnly), access: d.access, route: d.route, thumb: d.thumb || null,
       titleField: d.titleField, statusField: d.statusField || null, bodyField: d.bodyField || null,
       badgeFields: d.badgeFields || [], metaFields: d.metaFields || [], columns: d.columns || null,
-      kanbanBadges: d.kanbanBadges || null, kanbanMeta: d.kanbanMeta || null,
+      kanbanBadges: d.kanbanBadges || null, kanbanMeta: d.kanbanMeta || null, readView: Boolean(d.readView),
       progressField: d.progressField || null, fields: d.fields
     };
   });
@@ -414,6 +706,6 @@ function newItem(def, values, actor) {
 }
 
 module.exports = {
-  COLLECTIONS, CHECKLIST_TEMPLATES, validate, withVirtuals, publicMeta, visibleNames, newItem, editableFields,
+  COLLECTIONS, CHECKLIST_TEMPLATES, validate, withVirtuals, publicMeta, visibleNames, canAccess, levelName, newItem, editableFields,
   today, daysBetween, round2
 };

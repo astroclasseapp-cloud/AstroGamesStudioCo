@@ -2,23 +2,26 @@
 
 // API v2 — console d'administration. UNE seule fonction serverless (le plan Hobby de Vercel est limité à 12)
 // qui expose plus de 150 routes. Appel : /api/v2?route=<chemin>  (ou /api/v2/<chemin>, réécrit par vercel.json).
-// Toutes les routes exigent un compte Fondateur ou Administrateur, sauf system/ping.
+// Niveaux : « team » (tout compte connecté : pipeline, bugs, calendrier…), « admin » (fondateur + rôle admin), « owner » (fondateur).
+// Les routes publiques (ping, vitrine, formulaires) sont limitées et ne renvoient que des données non sensibles.
 
 const { sendJson, sendError, readJsonBody, getQuery, getClientIp, getUserAgent, sanitizeText } = require('./_lib/http');
-const { isSuperAdmin, createSessionCookie } = require('./_lib/auth');
+const { isSuperAdmin, createSessionCookie, hasPermission } = require('./_lib/auth');
 const { loadStore, saveStore, pushAudit, getSecurity, getAuthenticatedUser, getStorageMode, checkBlob } = require('./_lib/store');
 const C = require('./_lib/collections');
 const S = require('./_lib/security');
 const E = require('./_lib/earnings');
+const N = require('./_lib/notify');
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 function fail(status, message) { throw new HttpError(status, message); }
 
+function levelOf(user) { return isSuperAdmin(user) ? 'owner' : (user && user.role === 'admin') ? 'admin' : 'team'; }
 function isAdminUser(user) { return Boolean(user && user.active !== false && (isSuperAdmin(user) || user.role === 'admin')); }
 
-function raw(contentType, body, filename) { return { __raw: { contentType: contentType, body: body, filename: filename } }; }
+function raw(contentType, body, filename, extra) { return { __raw: Object.assign({ contentType: contentType, body: body, filename: filename }, extra || {}) }; }
 
 function csvCell(v) {
   const s = Array.isArray(v) ? v.map(function (x) { return x && x.text !== undefined ? (x.done ? '[x] ' : '[ ] ') + x.text : x; }).join(' | ') : (v === null || v === undefined ? '' : v);
@@ -29,14 +32,18 @@ function toCsv(headers, rows) {
 }
 
 function ctxSecure(req) { return (req.headers && req.headers['x-forwarded-proto']) === 'https' || process.env.VERCEL === '1'; }
-function isOwnerCtx(ctx) { return isSuperAdmin(ctx.user); }
+function isOwnerCtx(ctx) { return Boolean(ctx.user) && isSuperAdmin(ctx.user); }
+function levelCtx(ctx) { return levelOf(ctx.user); }
 function secCtx(ctx) { return { secure: ctxSecure(ctx.req), owner: isOwnerCtx(ctx) }; }
+const todayIso = function () { return new Date().toISOString().slice(0, 10); };
 function requireOwner(ctx) { if (!isSuperAdmin(ctx.user)) fail(403, 'Action réservée au fondateur.'); }
 function arr(store, name) { if (!Array.isArray(store[name])) store[name] = []; return store[name]; }
 
 function stripSecrets(store) {
   const copy = JSON.parse(JSON.stringify(store));
-  (copy.users || []).forEach(function (u) { delete u.passwordHash; delete u.pwSyncFp; });
+  (copy.users || []).forEach(function (u) { delete u.passwordHash; delete u.pwSyncFp; delete u.totp; });
+  if (copy.ownerProfile) delete copy.ownerProfile.discordWebhook;
+  delete copy.publicRate;
   return copy;
 }
 
@@ -48,9 +55,9 @@ function route(method, path, desc, handler, opts) {
 }
 
 // ----- système
-route('GET', 'meta', 'Schémas des registres (champs, statuts, mises en page) et modèles de checklists.', function (ctx) {
-  return { collections: C.publicMeta(isOwnerCtx(ctx)), templates: Object.keys(C.CHECKLIST_TEMPLATES).map(function (k) { return { id: k, title: C.CHECKLIST_TEMPLATES[k].title, items: C.CHECKLIST_TEMPLATES[k].items.length }; }) };
-});
+route('GET', 'meta', 'Schémas des registres accessibles (champs, statuts, mises en page) et modèles de checklists.', function (ctx) {
+  return { level: levelCtx(ctx), collections: C.publicMeta(levelCtx(ctx)), templates: Object.keys(C.CHECKLIST_TEMPLATES).map(function (k) { return { id: k, title: C.CHECKLIST_TEMPLATES[k].title, items: C.CHECKLIST_TEMPLATES[k].items.length }; }) };
+}, { team: true });
 route('GET', 'system/ping', 'Test de disponibilité (public).', function () { return { pong: true, time: new Date().toISOString() }; }, { public: true });
 route('GET', 'system/time', 'Heure du serveur (UTC et timestamp).', function () { const d = new Date(); return { iso: d.toISOString(), timestamp: d.getTime(), date: d.toISOString().slice(0, 10) }; });
 route('GET', 'system/health', 'Santé du stockage, uptime, mémoire et volumes de données.', async function (ctx) {
@@ -60,7 +67,7 @@ route('GET', 'system/health', 'Santé du stockage, uptime, mémoire et volumes d
   return { storageMode: getStorageMode(), blob: blob, runtime: cfg.runtime, deployment: cfg.deployment, counts: S.collectionCounts(ctx.store, isOwnerCtx(ctx)), users: arr(ctx.store, 'users').length, auditEntries: arr(ctx.store, 'auditLogs').length };
 });
 route('GET', 'system/info', 'Environnement : runtime, déploiement, variables présentes (jamais leurs valeurs), dépendances.', function () { return S.configAudit(); });
-route('GET', 'system/endpoints', 'Catalogue de toutes les routes de l’API v2.', function (ctx) { return { endpoints: catalogue(isOwnerCtx(ctx)) }; });
+route('GET', 'system/endpoints', 'Catalogue des routes de l’API v2 accessibles à votre niveau.', function (ctx) { return { endpoints: catalogue(levelCtx(ctx)) }; }, { team: true });
 route('GET', 'admin/whoami', 'Votre session : identifiant, rôle, adresse IP et navigateur vus par le serveur.', function (ctx) {
   return { username: ctx.user.username, role: isSuperAdmin(ctx.user) ? 'owner' : ctx.user.role, ip: ctx.ip, userAgent: getUserAgent(ctx.req), https: ctxSecure(ctx.req) };
 });
@@ -95,7 +102,8 @@ route('GET', 'admin/export', 'Sauvegarde complète du portail en JSON (sans mots
 // ----- mes commissions (revenus de développeur freelance — fondateur uniquement)
 route('GET', 'adm_commissions/summary', 'Synthèse des commissions par monnaie : pipeline, à encaisser, encaissé, 12 derniers mois, meilleurs clients. Fondateur uniquement.', function (ctx) {
   requireOwner(ctx);
-  return { summary: E.summary(ctx.store) };
+  const goals = (ctx.store.ownerProfile && ctx.store.ownerProfile.goals) || {};
+  return { summary: E.summary(ctx.store), goals: { ROBUX: Number(goals.ROBUX) || 0, EUR: Number(goals.EUR) || 0, USD: Number(goals.USD) || 0 } };
 }, { ownerOnly: true });
 
 // ----- cybersécurité
@@ -288,10 +296,12 @@ function collectionRoute(ctx, name, rest) {
     const v = C.validate(def, ctx.body, 'create');
     if (v.error) fail(400, v.error);
     if (arr(store, name).length >= 2000) fail(400, 'Limite de 2000 éléments atteinte pour ce registre.');
+    if (def.beforeSave) { const bad = def.beforeSave(store, v.values, null); if (bad) fail(400, bad); }
     const item = C.newItem(def, v.values, ctx.user.username);
     arr(store, name).unshift(item);
     pushAudit(store, ctx.user.username, 'ADM_CREATE', def.singular + ' créé(e)' + auditSubject(def, item), ctx.meta);
     ctx.dirty = true;
+    if (name === 'adm_incidents' && (item.severity === 'critical' || item.severity === 'high')) ctx.after.push(function () { return N.alert(store, 'incidents', '🚨 Incident ' + (item.severity === 'critical' ? 'critique' : 'important') + ' : ' + item.title); });
     return { item: C.withVirtuals(def, item) };
   }
   if ((m === 'PATCH' || m === 'PUT') && (head || ctx.body.id)) {
@@ -300,6 +310,7 @@ function collectionRoute(ctx, name, rest) {
     if (!it) fail(404, 'Élément introuvable.');
     const v = C.validate(def, ctx.body, 'update');
     if (v.error) fail(400, v.error);
+    if (def.beforeSave) { const bad = def.beforeSave(store, v.values, it); if (bad) fail(400, bad); }
     Object.assign(it, v.values, { updatedAt: new Date().toISOString() });
     pushAudit(store, ctx.user.username, 'ADM_UPDATE', def.singular + ' modifié(e)' + auditSubject(def, it), ctx.meta);
     ctx.dirty = true;
@@ -320,14 +331,15 @@ function collectionRoute(ctx, name, rest) {
 
 // ------------------------------------------------------------------ catalogue
 
-function catalogue(isOwner) {
+function catalogue(level) {
   const out = [];
   Object.keys(ROUTES).forEach(function (k) {
     const r = ROUTES[k];
-    if (r.ownerOnly && !isOwner) return;
+    if (r.ownerOnly && level !== 'owner') return;
+    if (!r.team && !r.public && level === 'team') return;
     out.push({ method: r.method, path: r.path, group: r.path.split('/')[0], desc: r.desc, public: Boolean(r.public) });
   });
-  C.visibleNames(isOwner).forEach(function (n) {
+  C.visibleNames(level).forEach(function (n) {
     const l = C.COLLECTIONS[n].label;
     [['GET', n, 'Liste de « ' + l + ' » (q, status, sort, order, limit, offset, overdue).'],
       ['GET', n + '/stats', 'Statistiques de « ' + l + ' ».'],
@@ -339,12 +351,32 @@ function catalogue(isOwner) {
       ['POST', n + '/bulk', 'Action groupée (body : action = delete|update, ids, patch).']
     ].forEach(function (e) { out.push({ method: e[0], path: e[1], group: n, desc: e[2], public: false }); });
   });
+  if (level === 'team') return out;
   out.push({ method: 'GET', path: 'adm_checklists/templates', group: 'adm_checklists', desc: 'Modèles de checklists disponibles.', public: false });
   out.push({ method: 'POST', path: 'adm_checklists/from-template', group: 'adm_checklists', desc: 'Crée une checklist depuis un modèle (body : template).', public: false });
   return out;
 }
 
 // ------------------------------------------------------------------ point d'entrée
+
+function respond(res, result) {
+  if (result && result.__raw) {
+    const r = result.__raw;
+    res.statusCode = 200;
+    res.setHeader('Content-Type', r.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', r.cacheControl || 'no-store, max-age=0');
+    if (r.filename) res.setHeader('Content-Disposition', (r.inline ? 'inline' : 'attachment') + '; filename="' + r.filename + '"');
+    return res.end(r.body);
+  }
+  return sendJson(res, 200, Object.assign({ ok: true }, result || {}));
+}
+
+// Actions secondaires exécutées après l'enregistrement (alertes Discord…) : jamais bloquantes pour la requête.
+async function runAfter(ctx) {
+  if (!ctx.after || !ctx.after.length) return;
+  await Promise.all(ctx.after.map(function (fn) { return Promise.resolve().then(fn).catch(function (err) { console.error('after-hook:', err && err.message); }); }));
+}
 
 module.exports = async function handler(req, res) {
   try {
@@ -355,43 +387,58 @@ module.exports = async function handler(req, res) {
     if (!path) return sendError(res, 400, 'Paramètre « route » manquant. Exemple : /api/v2?route=system/endpoints');
 
     const store = await loadStore();
-    const pub = ROUTES[method + ' ' + path];
-    if (pub && pub.public) return sendJson(res, 200, Object.assign({ ok: true }, pub.handler({})));
+    const found = ROUTES[method + ' ' + path];
+    const ip = getClientIp(req);
+    const baseCtx = { req: req, store: store, query: query, method: method, ip: ip, meta: { ip: ip, ua: getUserAgent(req) }, dirty: false, after: [], body: {} };
+
+    if (found && found.public) {
+      if (method !== 'GET') {
+        try { baseCtx.body = await readJsonBody(req, 300 * 1024); } catch (err) { return sendError(res, 400, err.message); }
+      }
+      const out = await found.handler(baseCtx, res);
+      if (baseCtx.dirty) await saveStore(store);
+      await runAfter(baseCtx);
+      return respond(res, out);
+    }
 
     const user = await getAuthenticatedUser(req, store);
     if (!user) return sendError(res, 401, 'Authentification requise.');
-    if (!isAdminUser(user)) return sendError(res, 403, 'Accès réservé aux administrateurs.');
+    const level = levelOf(user);
 
-    let body = {};
-    if (['POST', 'PATCH', 'PUT', 'DELETE'].indexOf(method) !== -1) {
-      try { body = await readJsonBody(req); } catch (err) { return sendError(res, 400, err.message); }
+    // Comptes « équipe » : uniquement les routes marquées team et les registres d'accès équipe.
+    const def = C.COLLECTIONS[segs[0]];
+    if (level === 'team') {
+      const okRoute = found && found.team;
+      const okColl = !found && def && C.canAccess(def, 'team');
+      if (!okRoute && !okColl) return sendError(res, 403, 'Accès réservé aux administrateurs.');
+      if (found && found.perm && !hasPermission(user, found.perm)) return sendError(res, 403, 'Permission manquante pour cette fonction.');
+      if (method !== 'GET' && user.role === 'viewer') return sendError(res, 403, 'Compte en lecture seule.');
+    } else if (!isAdminUser(user)) {
+      return sendError(res, 403, 'Accès réservé aux administrateurs.');
     }
-    const ip = getClientIp(req);
-    const ctx = { req: req, store: store, user: user, query: query, body: body, method: method, ip: ip, meta: { ip: ip, ua: getUserAgent(req) }, dirty: false };
+
+    if (method !== 'GET') {
+      try { baseCtx.body = await readJsonBody(req); } catch (err) { return sendError(res, 400, err.message); }
+    }
+    const ctx = Object.assign(baseCtx, { user: user });
 
     let result;
-    if (ROUTES[method + ' ' + path]) result = await ROUTES[method + ' ' + path].handler(ctx, res);
-    else if (C.COLLECTIONS[segs[0]]) {
-      if (C.COLLECTIONS[segs[0]].ownerOnly && !isSuperAdmin(user)) return sendError(res, 403, 'Section réservée au fondateur.');
+    if (found) result = await found.handler(ctx, res);
+    else if (def) {
+      if (!C.canAccess(def, level)) return sendError(res, 403, def.ownerOnly ? 'Section réservée au fondateur.' : 'Accès réservé aux administrateurs.');
       result = collectionRoute(ctx, segs[0], segs.slice(1));
     }
     else return sendError(res, 404, 'Route inconnue : ' + method + ' ' + path + '. Voir /api/v2?route=system/endpoints');
 
     if (ctx.dirty) await saveStore(store);
-
-    if (result && result.__raw) {
-      const r = result.__raw;
-      res.statusCode = 200;
-      res.setHeader('Content-Type', r.contentType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'no-store, max-age=0');
-      if (r.filename) res.setHeader('Content-Disposition', 'attachment; filename="' + r.filename + '"');
-      return res.end(r.body);
-    }
-    return sendJson(res, 200, Object.assign({ ok: true }, result || {}));
+    await runAfter(ctx);
+    return respond(res, result);
   } catch (err) {
     if (err instanceof HttpError) return sendError(res, err.status, err.message);
     console.error('API v2 error:', err);
     return sendError(res, 500, err.message || 'Erreur interne du serveur.');
   }
 };
+
+// Routes « business » (factures, clients, paies, Discord, sauvegardes, statistiques, vitrine publique…)
+require('./_lib/routes-biz')({ route: route, fail: fail, requireOwner: requireOwner, arr: arr, raw: raw, toCsv: toCsv, levelCtx: levelCtx, isOwnerCtx: isOwnerCtx, HttpError: HttpError });

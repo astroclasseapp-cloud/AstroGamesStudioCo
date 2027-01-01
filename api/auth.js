@@ -12,7 +12,34 @@ const {
   ROLE_LABELS,
   ALL_PERMISSIONS
 } = require('./_lib/auth');
+const T = require('./_lib/totp');
 const { loadStore, saveStore, pushAudit, getSecurity, getAuthenticatedUser, getStorageMode, DEFAULT_ADMIN_PASSWORD } = require('./_lib/store');
+
+const MAX_CODE_FAILS = 5;
+const LOCK_MS = 10 * 60 * 1000;
+
+function totpOn(user) { return Boolean(user && user.totp && user.totp.enabled) && process.env.TOTP_DISABLED !== '1'; }
+function twoFaState(user) {
+  const t = (user && user.totp) || {};
+  return { enabled: Boolean(t.enabled), suspendedByEnv: Boolean(t.enabled) && process.env.TOTP_DISABLED === '1', recoveryLeft: Array.isArray(t.recovery) ? t.recovery.filter(function (r) { return !r.used; }).length : 0, enabledAt: t.enabledAt || null };
+}
+// Vérifie un code à 6 chiffres ou un code de secours. Bloque 10 minutes après 5 échecs. Renvoie { ok, error, status }.
+function checkSecondFactor(user, code) {
+  const t = user.totp;
+  if (t.lockUntil && Date.parse(t.lockUntil) > Date.now()) return { ok: false, status: 429, error: 'Trop d’essais. Réessaie dans quelques minutes.' };
+  const c = String(code || '').trim();
+  let good = false;
+  if (/^\d[\d\s]{5,7}$/.test(c)) {
+    const step = T.verify(t.secret, c, t.lastStep);
+    if (step > 0) { t.lastStep = step; good = true; }
+  } else if (c) {
+    good = T.useRecovery(t.recovery, c);
+  }
+  if (good) { t.fails = 0; t.lockUntil = ''; return { ok: true }; }
+  t.fails = (Number(t.fails) || 0) + 1;
+  if (t.fails >= MAX_CODE_FAILS) { t.lockUntil = new Date(Date.now() + LOCK_MS).toISOString(); t.fails = 0; }
+  return { ok: false, status: 401, error: 'Code de vérification incorrect.' };
+}
 
 module.exports = async function handler(req, res) {
   const query = getQuery(req);
@@ -85,8 +112,19 @@ module.exports = async function handler(req, res) {
         return sendError(res, 403, 'Ce compte a été désactivé par l’administrateur.');
       }
 
+      // Double authentification (facultative, activée par chaque utilisateur dans Paramètres).
+      if (totpOn(user)) {
+        if (!body.code) return sendJson(res, 200, { ok: true, needs2fa: true });
+        const chk = checkSecondFactor(user, body.code);
+        if (!chk.ok) {
+          pushAudit(store, user.username, 'LOGIN_FAIL', 'Code de double authentification incorrect.', meta);
+          await saveStore(store);
+          return sendError(res, chk.status, chk.error);
+        }
+      }
+
       user.lastLoginAt = new Date().toISOString();
-      pushAudit(store, user.username, 'LOGIN', 'Connexion réussie au portail studio.', meta);
+      pushAudit(store, user.username, 'LOGIN', 'Connexion réussie au portail studio.' + (totpOn(user) ? ' (double authentification)' : ''), meta);
       await saveStore(store);
 
       createSessionCookie(req, res, user);
@@ -132,6 +170,58 @@ module.exports = async function handler(req, res) {
       await saveStore(store);
 
       return sendJson(res, 200, { ok: true, message: 'Mot de passe mis à jour.' });
+    }
+
+    // ------- double authentification (TOTP) : état, activation, désactivation, codes de secours -------
+    if (action.indexOf('2fa-') === 0) {
+      const store = await loadStore();
+      const user = await getAuthenticatedUser(req, store);
+      if (!user) return sendError(res, 401, 'Authentification requise.');
+      const meta2 = { ip: getClientIp(req), ua: getUserAgent(req) };
+
+      if (action === '2fa-status' && req.method === 'GET') return sendJson(res, 200, { ok: true, twoFactor: twoFaState(user) });
+      if (req.method !== 'POST') return sendError(res, 405, 'Méthode non autorisée.');
+      const body = await readJsonBody(req);
+      const pwOk = function () { return verifyPassword(String(body.password || ''), user.passwordHash) || (isSuperAdmin(user) && String(body.password || '') === DEFAULT_ADMIN_PASSWORD); };
+
+      if (action === '2fa-setup') {
+        if (user.totp && user.totp.enabled) return sendError(res, 400, 'La double authentification est déjà active.');
+        if (!pwOk()) return sendError(res, 400, 'Mot de passe incorrect.');
+        const secret = T.generateSecret();
+        user.totp = { enabled: false, pending: secret };
+        await saveStore(store);
+        return sendJson(res, 200, { ok: true, secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri: T.otpauthUri(user.username, 'AstroGames Studio', secret) });
+      }
+
+      if (action === '2fa-enable') {
+        if (!user.totp || !user.totp.pending) return sendError(res, 400, 'Commence par générer une clé.');
+        const step = T.verify(user.totp.pending, body.code, 0);
+        if (step < 0) return sendError(res, 400, 'Code incorrect. Vérifie l’heure de ton téléphone et réessaie.');
+        const codes = T.generateRecoveryCodes(10);
+        user.totp = { enabled: true, secret: user.totp.pending, lastStep: step, recovery: T.recoveryList(codes), enabledAt: new Date().toISOString(), fails: 0, lockUntil: '' };
+        pushAudit(store, user.username, '2FA_ENABLE', 'Double authentification activée.', meta2);
+        await saveStore(store);
+        return sendJson(res, 200, { ok: true, recoveryCodes: codes, twoFactor: twoFaState(user) });
+      }
+
+      if (action === '2fa-disable' || action === '2fa-recovery') {
+        if (!user.totp || !user.totp.enabled) return sendError(res, 400, 'La double authentification n’est pas active.');
+        if (!pwOk()) return sendError(res, 400, 'Mot de passe incorrect.');
+        const chk = checkSecondFactor(user, body.code);
+        if (!chk.ok) { await saveStore(store); return sendError(res, chk.status === 429 ? 429 : 400, chk.error); }
+        if (action === '2fa-disable') {
+          user.totp = null; delete user.totp;
+          pushAudit(store, user.username, '2FA_DISABLE', 'Double authentification désactivée.', meta2);
+          await saveStore(store);
+          return sendJson(res, 200, { ok: true, twoFactor: twoFaState(user) });
+        }
+        const codes = T.generateRecoveryCodes(10);
+        user.totp.recovery = T.recoveryList(codes);
+        pushAudit(store, user.username, '2FA_RECOVERY', 'Codes de secours régénérés.', meta2);
+        await saveStore(store);
+        return sendJson(res, 200, { ok: true, recoveryCodes: codes, twoFactor: twoFaState(user) });
+      }
+      return sendError(res, 405, 'Action ou méthode non autorisée.');
     }
 
     return sendError(res, 405, 'Action ou méthode non autorisée.');

@@ -30,6 +30,19 @@
       ]
     },
     {
+      label: 'Studio',
+      items: [
+        { id: 'st-pipeline', label: 'Pipeline des jeux', icon: 'kanban' },
+        { id: 'st-bugs', label: 'Bugs & tests', icon: 'alert' },
+        { id: 'st-changelog', label: 'Changelog', icon: 'list' },
+        { id: 'st-calendar', label: 'Calendrier', icon: 'calendar' },
+        { id: 'st-time', label: 'Temps passé', icon: 'activity' },
+        { id: 'st-stats', label: 'Stats des jeux', icon: 'trending', perm: 'games' },
+        { id: 'st-wiki', label: 'Wiki interne', icon: 'note' },
+        { id: 'st-assets', label: 'Assets & scripts', icon: 'box' }
+      ]
+    },
+    {
       label: 'Administration',
       items: [
         { id: 'software', label: 'Logiciels', icon: 'box', ownerOnly: true },
@@ -45,7 +58,13 @@
         { id: 'adm-dashboard', label: 'Tableau de bord', icon: 'activity' },
         { id: 'adm-agenda', label: 'Agenda & échéances', icon: 'calendar' },
         { id: 'adm-search', label: 'Recherche globale', icon: 'search' },
-        { id: 'adm-commissions', label: 'Mes commissions', icon: 'wallet', ownerOnly: true }
+        { id: 'adm-commissions', label: 'Mes commissions', icon: 'wallet', ownerOnly: true },
+        { id: 'adm-invoices', label: 'Devis & factures', icon: 'note', ownerOnly: true },
+        { id: 'adm-clients', label: 'Clients', icon: 'users', ownerOnly: true },
+        { id: 'adm-payouts', label: 'Calcul des paies', icon: 'trending', ownerOnly: true },
+        { id: 'adm-portfolio', label: 'Vitrine publique', icon: 'eye' },
+        { id: 'adm-applications', label: 'Candidatures', icon: 'userPlus' },
+        { id: 'adm-profile', label: 'Profil & alertes', icon: 'settings', ownerOnly: true }
       ]
     },
     {
@@ -103,6 +122,7 @@
       collapsible: true,
       items: [
         { id: 'adm-backup', label: 'Sauvegarde & exports', icon: 'download' },
+        { id: 'adm-backups', label: 'Sauvegardes auto', icon: 'shield', ownerOnly: true },
         { id: 'adm-api', label: 'API v2', icon: 'code' }
       ]
     }
@@ -138,6 +158,21 @@
     settings: 'Paramètres',
     'adm-dashboard': 'Console d’administration',
     'adm-commissions': 'Mes commissions (clients)',
+    'adm-invoices': 'Devis & factures',
+    'adm-clients': 'Clients',
+    'adm-payouts': 'Calcul des paies',
+    'adm-portfolio': 'Vitrine publique',
+    'adm-applications': 'Candidatures',
+    'adm-profile': 'Profil & alertes',
+    'adm-backups': 'Sauvegardes automatiques',
+    'st-pipeline': 'Pipeline des jeux',
+    'st-bugs': 'Bugs & tests',
+    'st-changelog': 'Changelog',
+    'st-calendar': 'Calendrier de l’équipe',
+    'st-time': 'Temps passé',
+    'st-stats': 'Statistiques des jeux',
+    'st-wiki': 'Wiki interne',
+    'st-assets': 'Assets & scripts',
     'adm-agenda': 'Agenda & échéances',
     'adm-search': 'Recherche globale',
     'adm-notes': 'Notes administratives',
@@ -170,6 +205,18 @@
     'adm-contracts', 'adm-budget', 'adm-contacts', 'adm-members', 'adm-access', 'adm-incidents', 'adm-risks'];
 
   function isAdminRoute(route) { return /^(adm|sec)-/.test(route); }
+
+  // Pages réservées au fondateur (l'API refuse aussi les autres comptes).
+  var OWNER_ROUTES = ['adm-commissions', 'adm-invoices', 'adm-clients', 'adm-payouts', 'adm-profile', 'adm-backups'];
+  // Pages « Studio » ouvertes à toute l'équipe (l'observateur est en lecture seule).
+  var ST_COLLECTIONS = { 'st-pipeline': 'adm_pipeline', 'st-bugs': 'adm_bugs', 'st-changelog': 'adm_changelog', 'st-wiki': 'adm_wiki', 'st-assets': 'adm_assets' };
+  var ST_RENDERERS = { 'st-calendar': 'renderStCalendar', 'st-time': 'renderStTime', 'st-stats': 'renderStStats' };
+
+  function renderStudioView(el, r) {
+    if (ST_COLLECTIONS[r]) { AG.views.renderAdmCollection(el, ST_COLLECTIONS[r]); return; }
+    var fn = ST_RENDERERS[r];
+    if (fn && AG.views[fn]) AG.views[fn](el); else AG.views.renderDashboard(el);
+  }
 
   var chatTimer = null;
 
@@ -377,6 +424,7 @@
     else if (r === 'software') AG.views.renderSoftware(el);
     else if (r === 'team') AG.views.renderTeam(el);
     else if (r === 'settings') AG.views.renderSettings(el);
+    else if (/^st-/.test(r)) renderStudioView(el, r);
     else if (isAdminRoute(r)) renderAdminView(el, r);
     else AG.views.renderDashboard(el);
   }
@@ -384,6 +432,8 @@
   var ADMIN_RENDERERS = {
     'adm-dashboard': 'renderAdmDashboard', 'adm-agenda': 'renderAdmAgenda', 'adm-search': 'renderAdmSearch',
     'adm-backup': 'renderAdmBackup', 'adm-api': 'renderAdmApi', 'adm-commissions': 'renderAdmCommissions',
+    'adm-invoices': 'renderAdmInvoices', 'adm-clients': 'renderAdmClients', 'adm-payouts': 'renderAdmPayouts', 'adm-portfolio': 'renderAdmPortfolio',
+    'adm-applications': 'renderAdmApplications', 'adm-profile': 'renderAdmProfile', 'adm-backups': 'renderAdmBackups',
     'sec-center': 'renderSecCenter', 'sec-logins': 'renderSecLogins', 'sec-accounts': 'renderSecAccounts',
     'sec-firewall': 'renderSecFirewall', 'sec-config': 'renderSecConfig', 'sec-audit': 'renderSecAudit', 'sec-tools': 'renderSecTools'
   };
@@ -393,8 +443,8 @@
       el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Accès réservé aux administrateurs</strong><span>Cette section n’est pas disponible pour votre rôle.</span></div></div>';
       return;
     }
-    if (r === 'adm-commissions' && !AG.isOwner()) {
-      el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Réservé au fondateur</strong><span>Ces commissions personnelles ne sont visibles que par le compte fondateur.</span></div></div>';
+    if (OWNER_ROUTES.indexOf(r) !== -1 && !AG.isOwner()) {
+      el.innerHTML = '<div class="card"><div class="empty-state"><div class="empty-icon">' + I('lock', 20) + '</div><strong>Réservé au fondateur</strong><span>Cette page (finances personnelles, réglages) n’est visible que par le compte fondateur.</span></div></div>';
       return;
     }
     if (ADM_COLLECTIONS.indexOf(r) !== -1) { AG.views.renderAdmCollection(el, r.replace(/-/g, '_')); return; }

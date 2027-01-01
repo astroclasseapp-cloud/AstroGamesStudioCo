@@ -228,6 +228,11 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      if (body.resetTotp && target.totp) {
+        delete target.totp;
+        pushAudit(store, actor.username, '2FA_RESET', 'Double authentification réinitialisée pour ' + target.username + '.');
+      }
+
       if (body.newPassword && String(body.newPassword).length > 0) {
         if (targetIsOwner) {
           return sendError(res, 403, 'Le mot de passe du compte Astroclasse est fixe et ne peut pas être modifié.');

@@ -25,6 +25,9 @@
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F1E1B'/%3E%3Cpath d='M16 5l2.1 7.1L25 14l-6.9 1.9L16 23l-2.1-7.1L7 14l6.9-1.9z' fill='%23D97757'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#1f1e1b" />
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -47,6 +50,14 @@
   <script src="/js/views-admin.js"></script>
   <script src="/js/views-adm.js"></script>
   <script src="/js/views-sec.js"></script>
+  <script src="/js/views-biz.js"></script>
+  <script src="/js/views-tools.js"></script>
   <script src="/js/app.js"></script>
+  <script>
+    // Application installable (PWA) : le service worker ne met jamais l'API en cache.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+    }
+  </script>
 </body>
 </html>

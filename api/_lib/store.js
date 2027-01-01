@@ -135,13 +135,14 @@ async function kvCommand(cmdArray) {
   return data ? data.result : null;
 }
 
-async function blobAttempt(blob, cfg, access, action, value) {
+async function blobAttempt(blob, cfg, access, action, value, path) {
+  const target = path || BLOB_PATH;
   if (action === 'GET') {
     // get() gère les Stores publics et privés (le token est envoyé automatiquement).
     // useCache:false → toujours la dernière version écrite, même après un PUT récent.
     let result;
     try {
-      result = await blob.get(BLOB_PATH, Object.assign({ access: access, useCache: false }, blobAuthOptions(cfg)));
+      result = await blob.get(target, Object.assign({ access: access, useCache: false }, blobAuthOptions(cfg)));
     } catch (err) {
       if (err && (err.name === 'BlobNotFoundError' || /not.?found/i.test(String(err.message)))) return null;
       throw err;
@@ -150,7 +151,7 @@ async function blobAttempt(blob, cfg, access, action, value) {
     return await new Response(result.stream).text();
   }
   if (action === 'PUT') {
-    await blob.put(BLOB_PATH, JSON.stringify(value), Object.assign({
+    await blob.put(target, JSON.stringify(value), Object.assign({
       access: access,
       addRandomSuffix: false,
       allowOverwrite: true,
@@ -167,20 +168,20 @@ function looksLikeAccessMismatch(err) {
   return /access|private|public/i.test(msg);
 }
 
-async function blobCommand(action, value) {
+async function blobCommand(action, value, path) {
   const cfg = getBlobConfig();
   if (!cfg) return null;
 
   const blob = require('@vercel/blob');
   try {
-    return await blobAttempt(blob, cfg, cfg.access, action, value);
+    return await blobAttempt(blob, cfg, cfg.access, action, value, path);
   } catch (err) {
     // Le type du Store (public/privé) ne correspond pas à BLOB_ACCESS : on essaie l'autre mode
     // et on le mémorise, pour que la connexion fonctionne sans réglage manuel.
     if (looksLikeAccessMismatch(err)) {
       const other = cfg.access === 'private' ? 'public' : 'private';
       try {
-        const out = await blobAttempt(blob, cfg, other, action, value);
+        const out = await blobAttempt(blob, cfg, other, action, value, path);
         blobAccessOverride = other;
         console.warn('[AstroGames] Le Store Blob est en mode ' + other + ' : ajoutez BLOB_ACCESS=' + other + ' dans Vercel.');
         return out;
@@ -370,6 +371,33 @@ async function saveStore(store) {
   return true;
 }
 
+// ---------- sauvegardes tournantes (7 jours + une sauvegarde manuelle) ----------
+// Chaque sauvegarde est écrite dans son propre emplacement (jamais dans le fichier principal, sinon il doublerait de taille).
+const BACKUP_SLOTS = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'manual'];
+
+function backupLocation(slot) {
+  const safe = BACKUP_SLOTS.indexOf(slot) !== -1 ? slot : 'manual';
+  return { blob: 'astrogames/backups/slot-' + safe + '.json', kv: 'astrogames:backup:' + safe, file: path.join(process.env.TMPDIR || process.env.TEMP || '/tmp', 'astrogames_backup_' + safe + '.json') };
+}
+
+async function backupWrite(slot, value) {
+  const loc = backupLocation(slot);
+  if (getBlobConfig()) { await blobCommand('PUT', value, loc.blob); return 'blob'; }
+  if (getKvConfig()) { await kvCommand(['SET', loc.kv, JSON.stringify(value)]); return 'kv'; }
+  fs.writeFileSync(loc.file, JSON.stringify(value), 'utf8');
+  return 'tmp';
+}
+
+async function backupRead(slot) {
+  const loc = backupLocation(slot);
+  let raw = null;
+  if (getBlobConfig()) raw = await blobCommand('GET', undefined, loc.blob);
+  else if (getKvConfig()) raw = await kvCommand(['GET', loc.kv]);
+  else if (fs.existsSync(loc.file)) raw = fs.readFileSync(loc.file, 'utf8');
+  if (!raw || typeof raw !== 'string') return null;
+  return JSON.parse(raw);
+}
+
 // meta (facultatif) : { ip, ua } — conservé pour la surveillance des connexions.
 function pushAudit(store, actor, action, details, meta) {
   if (!Array.isArray(store.auditLogs)) store.auditLogs = [];
@@ -420,5 +448,8 @@ module.exports = {
   getAuthenticatedUser,
   buildSeedData,
   syncOwner,
+  backupWrite,
+  backupRead,
+  BACKUP_SLOTS,
   DEFAULT_ADMIN_PASSWORD
 };

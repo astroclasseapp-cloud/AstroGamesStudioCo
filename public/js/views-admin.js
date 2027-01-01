@@ -480,6 +480,7 @@
         '</div>' +
       '</div>' +
 
+      '<div id="tfa-host"></div>' +
       (isOwner
         ? '<div class="card mt-4">' +
             '<div class="card-header"><div><h2 class="card-title">Hébergement Vercel & Sauvegardes</h2><div class="card-subtitle">État de la base de données et des clés de sécurité</div></div></div>' +
@@ -495,6 +496,7 @@
           '</div>'
         : '');
 
+    if (AG.views.render2faCard) AG.views.render2faCard(document.getElementById('tfa-host'));
     document.getElementById('set-theme-light').addEventListener('click', function () { AG.setTheme('light'); AG.views.renderSettings(el); });
     document.getElementById('set-theme-dark').addEventListener('click', function () { AG.setTheme('dark'); AG.views.renderSettings(el); });
 
