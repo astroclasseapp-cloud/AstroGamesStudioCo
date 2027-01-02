@@ -390,7 +390,7 @@ const COLLECTIONS = {
     fields: [
       { key: 'title', type: 'text', label: 'Nom', required: true, max: 120 },
       { key: 'kind', type: 'select', label: 'Type', default: 'game', options: [['game', 'Jeu', 'accent'], ['software', 'Logiciel / outil', 'blue'], ['work', 'Réalisation', 'sage'], ['service', 'Service proposé', 'amber']] },
-      { key: 'public', type: 'bool', label: 'Visible sur la page publique' },
+      { key: 'public', type: 'bool', label: 'Visible sur la page publique', default: true },
       { key: 'order', type: 'number', label: 'Ordre d’affichage', min: 0, max: 999, default: 100 },
       { key: 'logoData', type: 'image', label: 'Logo (fichier)', hint: 'PNG, JPG ou WebP : il est réduit automatiquement (256 px).', hidden: false },
       { key: 'logoUrl', type: 'url', label: 'ou logo par lien (https)' },
