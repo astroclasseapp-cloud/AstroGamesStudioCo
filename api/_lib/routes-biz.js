@@ -497,7 +497,7 @@ module.exports = function register(api) {
   function pubSettings(store) { return getProfile(store).pub; }
   function httpsOnly(u) { return /^https:\/\//i.test(String(u || '')) ? String(u) : ''; }
 
-  route('GET', 'public/portfolio', 'Données de la page d’accueil publique (le bandeau est toujours renvoyé ; jeux, logiciels et formulaires seulement si la vitrine est affichée).', function (ctx) {
+  route('GET', 'public/portfolio', 'Données du site public (le bandeau est toujours renvoyé ; jeux, logiciels et formulaires seulement si la vitrine est affichée). Les jeux « En ligne » de Jeux & Stats y apparaissent automatiquement.', async function (ctx) {
     const pub = pubSettings(ctx.store);
     const studioName = (ctx.store.settings && ctx.store.settings.studioName) || 'AstroGames Studio';
     if (!pub.showcase) return { enabled: false, studioName: studioName, headline: pub.headline, about: pub.about, items: [], changelog: [] };
@@ -507,6 +507,21 @@ module.exports = function register(api) {
         const v = C.withVirtuals(C.COLLECTIONS.adm_portfolio, x);
         return { id: x.id, title: x.title, kind: x.kind, description: x.description, url: x.url, downloadUrl: x.downloadUrl, imageUrl: httpsOnly(x.imageUrl), logo: x.logoData ? v.logoSrc : httpsOnly(x.logoUrl), platform: x.platform, version: x.version, tags: x.tags || [] };
       });
+    // Jeux « En ligne » de Jeux & Stats : affichés automatiquement, sauf si une fiche de la vitrine porte déjà le même nom ou le même jeu.
+    const known = {}; const knownIds = {};
+    arr(ctx.store, 'adm_portfolio').forEach(function (x) { known[String(x.title || '').trim().toLowerCase()] = true; if (x.universeId) knownIds[String(x.universeId)] = true; });
+    const auto = (Array.isArray(ctx.store.games) ? ctx.store.games : []).filter(function (g) {
+      return g && g.status === 'live' && String(g.title || '').trim() && !known[String(g.title).trim().toLowerCase()] && !(g.universeId && knownIds[String(g.universeId)]);
+    });
+    let icons = {};
+    const uids = auto.map(function (g) { return g.universeId; }).filter(isDigits);
+    if (uids.length) {
+      try { icons = await Promise.race([getGameIcons(uids, '256x256'), new Promise(function (r) { setTimeout(function () { r({}); }, 2500); })]) || {}; } catch (_) { icons = {}; }
+    }
+    auto.forEach(function (g) {
+      const genre = g.genre && g.genre !== 'All' ? String(g.genre) : '';
+      items.push({ id: 'game-' + g.id, title: g.title, kind: 'game', description: g.subtitle || '', url: isDigits(g.placeId) ? 'https://www.roblox.com/games/' + g.placeId : '', downloadUrl: '', imageUrl: '', logo: httpsOnly(icons[String(g.universeId)]), platform: 'Roblox', version: '', tags: genre ? [genre] : [] });
+    });
     const changelog = pub.showChangelog ? arr(ctx.store, 'adm_changelog').filter(function (x) { return x.public; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 8)
       .map(function (x) { return { title: x.title, game: x.game, version: x.version, date: x.date, kind: x.kind, notes: String(x.notes || '').slice(0, 400) }; }) : [];
     return { enabled: true, studioName: studioName, headline: pub.headline, about: pub.about, services: pub.services, contactDiscord: pub.contactDiscord, contactEmail: pub.contactEmail, commissionsOpen: pub.commissionsOpen, recruiting: pub.recruiting, items: items, changelog: changelog };
